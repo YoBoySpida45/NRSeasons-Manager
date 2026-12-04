@@ -254,7 +254,7 @@ public sealed class DriverCatalog
     public static List<SeedAssociation> ReadSeedCsv(TextReader reader)
     {
         var list = new List<SeedAssociation>();
-        var header = Csv.SplitLine(reader.ReadLine() ?? "");
+        var header = Csv.SplitLine(reader.ReadLine() ?? "").Select(h => h.Trim().TrimStart('\uFEFF')).ToList();
         int Col(string n) => header.FindIndex(h => h.Equals(n, StringComparison.OrdinalIgnoreCase));
         int cs = Col("series_id"), cy = Col("season_year"), cd = Col("driver_name"), cn = Col("car_number"), cu = Col("source_url"), cp = Col("provenance");
         string? line;

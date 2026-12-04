@@ -1,2 +1,316 @@
-﻿// See https://aka.ms/new-console-template for more information
-Console.WriteLine("Hello, World!");
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using NR2003.SeasonManager.Core.Domain;
+using NR2003.SeasonManager.Core.Rules;
+using NR2003.SeasonManager.Infrastructure.Catalog;
+using NR2003.SeasonManager.Infrastructure.Imaging;
+using NR2003.SeasonManager.Infrastructure.Import;
+using Parquet.Serialization;
+
+namespace NR2003.SeasonManager.DataTools;
+
+/// <summary>
+/// Offline data-preparation tool. Commands:
+///   catalog  --source-dir DIR --seed CSV --aliases CSV --out GZ --report MD [--from 2007 --to 2026]
+///   numbers  --catalog GZ --out DIR                       (batch-generate transparent Classic number PNGs)
+///   samples  --out DIR                                    (SYNTHETIC NR2003-style HTML samples)
+/// Source files: {cup,nxs,truck}_series.parquet (or .csv) from nascaR.data (https://kylegrealis.github.io/nascaR.data/).
+/// </summary>
+public static class Program
+{
+    public static async Task<int> Main(string[] args)
+    {
+        if (args.Length == 0) { Console.WriteLine("usage: catalog | numbers | samples (see Program.cs header)"); return 2; }
+        var opts = ParseOpts(args.Skip(1).ToArray());
+        try
+        {
+            return args[0] switch
+            {
+                "catalog" => await CatalogCommand.Run(opts),
+                "numbers" => NumbersCommand.Run(opts),
+                "samples" => SamplesCommand.Run(opts),
+                _ => Fail($"unknown command {args[0]}"),
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            return 1;
+        }
+    }
+
+    private static int Fail(string m) { Console.Error.WriteLine(m); return 2; }
+
+    private static Dictionary<string, string> ParseOpts(string[] a)
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < a.Length; i++)
+            if (a[i].StartsWith("--", StringComparison.Ordinal)) d[a[i][2..]] = i + 1 < a.Length && !a[i + 1].StartsWith("--", StringComparison.Ordinal) ? a[++i] : "true";
+        return d;
+    }
+
+    public static string Req(this Dictionary<string, string> o, string k) => o.TryGetValue(k, out var v) ? v : throw new ArgumentException($"--{k} is required");
+}
+
+public sealed record RaceRow(SeriesId Series, int Season, int Race, string Track, string RaceName, int? Finish, string Car, string Driver, string Team, string Status);
+
+public static class CatalogCommand
+{
+    public const string SourceName = "nascaR.data";
+
+    public static async Task<int> Run(Dictionary<string, string> o)
+    {
+        var dir = o.Req("source-dir");
+        var from = int.Parse(o.GetValueOrDefault("from", "2007"), CultureInfo.InvariantCulture);
+        var to = int.Parse(o.GetValueOrDefault("to", "2026"), CultureInfo.InvariantCulture);
+        var rows = new List<RaceRow>();
+        foreach (var s in Enum.GetValues<SeriesId>())
+            rows.AddRange((await ReadSeries(dir, s)).Where(r => r.Season >= from && r.Season <= to));
+        Console.WriteLine($"read {rows.Count} result rows {from}-{to}");
+
+        var seed = DriverCatalog.ReadSeedCsv(new StreamReader(o.Req("seed"), Encoding.UTF8));
+        var aliasRows = ReadAliases(o.GetValueOrDefault("aliases", ""));
+        // driver keys are slugs ("jimmie-johnson"), identical to DriverCatalog.KeyFor and the PNG folder names
+        var aliasMap = aliasRows.DistinctBy(a => DriverNames.Normalize(a.Alias)).ToDictionary(a => DriverNames.Normalize(a.Alias), a => DriverNames.Slug(a.Canonical));
+        string Key(string name) => aliasMap.TryGetValue(DriverNames.Normalize(name), out var k) ? k : DriverNames.Slug(name);
+
+        // one entry per (series, season, race, car, driver)
+        var entries = rows
+            .Where(r => r.Car.Length > 0 && r.Driver.Length > 0)
+            .GroupBy(r => (r.Series, r.Season, r.Race, r.Car, Key(r.Driver)))
+            .Select(g => new CatalogEntry(g.Key.Series, g.Key.Season, g.Key.Race, g.Key.Car, g.First().Driver, g.Key.Item5, g.First().Team.Length == 0 ? null : g.First().Team, SourceName))
+            .OrderBy(e => e.Series).ThenBy(e => e.Year).ThenBy(e => e.Race).ThenBy(e => e.CarNumber.Length).ThenBy(e => e.CarNumber, StringComparer.Ordinal)
+            .ToList();
+        var skipped = rows.Count(r => r.Car.Length == 0 || r.Driver.Length == 0);
+
+        var outPath = o.Req("out");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
+        using (var fs = File.Create(outPath))
+        using (var gz = new GZipStream(fs, CompressionLevel.SmallestSize))
+        using (var w = new StreamWriter(gz, new UTF8Encoding(false)))
+        {
+            w.Write("series_id,season,race,car_number,driver_name,driver_key,team,source\n");
+            foreach (var e in entries)
+                w.Write(Csv.Line(e.Series.Code(), e.Year, e.Race, e.CarNumber, e.DriverName, e.DriverKey, e.Team, e.Source) + "\n");
+            foreach (var a in aliasRows)
+                w.Write(Csv.Line("alias", a.Alias, DriverNames.Slug(a.Canonical)) + "\n");
+        }
+
+        var aliasTuples = aliasRows.Select(a => (a.Alias, DriverNames.Slug(a.Canonical))).ToList();
+        var catalog = new DriverCatalog(entries, seed, aliasTuples);
+        var report = BuildReport(rows, entries, seed, catalog, aliasRows, skipped, from, to, o.GetValueOrDefault("source-desc", dir));
+        File.WriteAllText(o.Req("report"), report.Markdown, new UTF8Encoding(false));
+        if (o.TryGetValue("discrepancies", out var dpath))
+            File.WriteAllText(dpath, report.DiscrepancyCsv, new UTF8Encoding(false));
+        Console.WriteLine(report.Summary);
+        return 0;
+    }
+
+    private static List<(string Alias, string Canonical, string Reason)> ReadAliases(string path)
+    {
+        var list = new List<(string, string, string)>();
+        if (path.Length == 0 || !File.Exists(path)) return list;
+        foreach (var line in File.ReadAllLines(path).Skip(1))
+        {
+            if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
+            var f = Csv.SplitLine(line);
+            list.Add((f[0], f[1], f.Count > 2 ? f[2] : ""));
+        }
+        return list;
+    }
+
+    public static async Task<List<RaceRow>> ReadSeries(string dir, SeriesId s)
+    {
+        var name = s switch { SeriesId.Cup => "cup", SeriesId.Nxs => "nxs", _ => "truck" };
+        var csv = Path.Combine(dir, $"{name}_series.csv");
+        var parquet = Path.Combine(dir, $"{name}_series.parquet");
+        var list = new List<RaceRow>();
+        if (File.Exists(csv))
+        {
+            using var r = new StreamReader(csv, Encoding.UTF8);
+            var header = Csv.SplitLine(r.ReadLine()!);
+            int C(string n) => header.FindIndex(h => h.Trim('"').Equals(n, StringComparison.OrdinalIgnoreCase));
+            int cs = C("Season"), cr = C("Race"), ct = C("Track"), cn = C("Name"), cf = C("Finish"), cc = C("Car"), cd = C("Driver"), ctm = C("Team"), cst = C("Status");
+            string? line;
+            while ((line = r.ReadLine()) is not null)
+            {
+                var f = Csv.SplitLine(line);
+                list.Add(new RaceRow(s, int.Parse(f[cs], CultureInfo.InvariantCulture), int.Parse(f[cr], CultureInfo.InvariantCulture), f[ct], f[cn],
+                    int.TryParse(f[cf], out var fin) ? fin : null, CarNumber(f[cc]), Clean(f[cd]), Clean(f[ctm]), f[cst]));
+            }
+        }
+        else if (File.Exists(parquet))
+        {
+            await using var fs = File.OpenRead(parquet);
+            var data = await ParquetSerializer.DeserializeUntypedAsync(fs);
+            foreach (var d in data.Data)
+            {
+                string Str(string k) => d.TryGetValue(k, out var v) && v is not null ? v.ToString() ?? "" : "";
+                int? Int(string k) => d.TryGetValue(k, out var v) && v is not null ? Convert.ToInt32(v, CultureInfo.InvariantCulture) : null;
+                if (Int("Season") is not int season || Int("Race") is not int race) continue;
+                list.Add(new RaceRow(s, season, race, Str("Track"), Str("Name"), Int("Finish"), CarNumber(Str("Car")), Clean(Str("Driver")), Clean(Str("Team")), Str("Status")));
+            }
+        }
+        else throw new FileNotFoundException($"Neither {csv} nor {parquet} exists.");
+        return list;
+    }
+
+    private static string Clean(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string CarNumber(string s) => DriverNames.CarNumber(s.Trim().Trim('"'));
+
+    private sealed record Report(string Markdown, string DiscrepancyCsv, string Summary);
+
+    private static Report BuildReport(List<RaceRow> rows, List<CatalogEntry> entries, List<SeedAssociation> seed, DriverCatalog catalog,
+        List<(string Alias, string Canonical, string Reason)> aliases, int skipped, int from, int to, string sourceDesc)
+    {
+        var md = new StringBuilder();
+        var inv = CultureInfo.InvariantCulture;
+        var stats = catalog.Stats();
+        md.AppendLine("# Driver-number catalog build report");
+        md.AppendLine();
+        md.AppendLine($"Generated by `NR2003.SeasonManager.DataTools catalog` from {SourceName} ({DriverCatalog.RaceDataUrl}) race-by-race results, seasons {from}–{to}.");
+        md.AppendLine($"Source files: `{sourceDesc}`.");
+        md.AppendLine();
+        md.AppendLine("## Totals");
+        md.AppendLine();
+        md.AppendLine($"| Measure | Count |\n|---|---:|");
+        md.AppendLine($"| Result rows read ({from}–{to}) | {rows.Count.ToString("N0", inv)} |");
+        md.AppendLine($"| Rows skipped (missing car or driver) | {skipped.ToString("N0", inv)} |");
+        md.AppendLine($"| Catalog entries (series × season × race × car × driver) | {entries.Count.ToString("N0", inv)} |");
+        md.AppendLine($"| Driver–number–season associations | {stats.Associations.ToString("N0", inv)} |");
+        md.AppendLine($"| Distinct drivers | {stats.Drivers.ToString("N0", inv)} |");
+        md.AppendLine($"| Series-seasons covered | {stats.SeasonsCovered} of {3 * (to - from + 1)} |");
+        md.AppendLine($"| Curated aliases | {aliases.Count} |");
+        md.AppendLine($"| Seed rows | {stats.SeedRows} |");
+        md.AppendLine($"| Seed rows confirmed by race data | {stats.SeedVerified} |");
+        md.AppendLine($"| Seed rows NOT confirmed (kept as seed-only) | {stats.SeedUnverified} |");
+        md.AppendLine();
+        md.AppendLine("## Per series and season");
+        md.AppendLine();
+        md.AppendLine("| Series | Season | Races | Result rows | Drivers | Associations | Drivers with >1 number | Numbers used by >1 driver |");
+        md.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
+        foreach (var s in Enum.GetValues<SeriesId>())
+            for (var y = from; y <= to; y++)
+            {
+                var sr = rows.Where(r => r.Series == s && r.Season == y).ToList();
+                var assoc = catalog.Season(s, y).Where(a => a.Source.Contains("race_data", StringComparison.Ordinal)).ToList();
+                if (sr.Count == 0) { md.AppendLine($"| {SeriesInfo.ShortName(s)} | {y} | 0 | 0 | 0 | 0 | 0 | 0 |"); continue; }
+                md.AppendLine($"| {SeriesInfo.ShortName(s)} | {y} | {sr.Select(r => r.Race).Distinct().Count()} | {sr.Count} | {assoc.Select(a => a.DriverKey).Distinct().Count()} | {assoc.Count} | {assoc.GroupBy(a => a.DriverKey).Count(g => g.Count() > 1)} | {assoc.GroupBy(a => a.CarNumber).Count(g => g.Count() > 1)} |");
+            }
+        md.AppendLine();
+
+        // seed reconciliation
+        var disc = new StringBuilder("series_id,season_year,driver_name,seed_car_number,race_data_numbers,race_data_races,classification,note\n");
+        md.AppendLine("## Seed reconciliation");
+        md.AppendLine();
+        md.AppendLine("Every seed row is kept. A row is **confirmed** when the race data has the same driver in the same number in that series and season. Otherwise the seed value is kept as a separate `seed-only` association and the difference is listed here (seed values are never overwritten and race data is never discarded).");
+        md.AppendLine();
+        md.AppendLine("| Series | Season | Driver (seed) | Seed # | Race-data number(s) (races) | Classification |");
+        md.AppendLine("|---|---:|---|---|---|---|");
+        var classes = new Dictionary<string, int>();
+        foreach (var sd in seed.OrderBy(x => x.Series).ThenBy(x => x.Year).ThenBy(x => x.DriverName, StringComparer.Ordinal))
+        {
+            var key = catalog.KeyFor(sd.DriverName);
+            var hits = catalog.Season(sd.Series, sd.Year).Where(a => a.DriverKey == key && a.Source.Contains("race_data", StringComparison.Ordinal)).ToList();
+            string cls, note;
+            if (hits.Any(h => h.CarNumber == sd.CarNumber))
+            {
+                var other = hits.Where(h => h.CarNumber != sd.CarNumber).ToList();
+                cls = other.Count == 0 ? "confirmed" : "confirmed-plus-other-numbers";
+                note = other.Count == 0 ? "" : "driver also raced other numbers that season";
+            }
+            else if (hits.Count > 0) { cls = "number-differs"; note = "race data shows a different number for this driver and season"; }
+            else
+            {
+                var anySeries = Enum.GetValues<SeriesId>().Where(x => catalog.Season(x, sd.Year).Any(a => a.DriverKey == key && a.Source.Contains("race_data", StringComparison.Ordinal))).ToList();
+                cls = anySeries.Count > 0 ? "driver-in-other-series" : "driver-not-found";
+                note = anySeries.Count > 0 ? $"found in {string.Join("/", anySeries.Select(SeriesInfo.ShortName))} that season" : "no race-data entry under this name (check spelling/alias)";
+            }
+            classes[cls] = classes.GetValueOrDefault(cls) + 1;
+            var nums = string.Join("; ", hits.OrderByDescending(h => h.Races).Select(h => $"#{h.CarNumber} ({h.Races})"));
+            disc.Append(Csv.Line(sd.Series.Code(), sd.Year, sd.DriverName, sd.CarNumber, string.Join("|", hits.Select(h => h.CarNumber)), string.Join("|", hits.Select(h => h.Races)), cls, note)).Append('\n');
+            if (cls != "confirmed")
+                md.AppendLine($"| {SeriesInfo.ShortName(sd.Series)} | {sd.Year} | {sd.DriverName} | #{sd.CarNumber} | {(nums.Length == 0 ? "—" : nums)} | {cls}{(note.Length > 0 ? ": " + note : "")} |");
+        }
+        md.AppendLine();
+        md.AppendLine("Classification counts: " + string.Join(", ", classes.OrderBy(k => k.Key).Select(k => $"{k.Key} = {k.Value}")) + ".");
+        md.AppendLine();
+        md.AppendLine("## Curated aliases");
+        md.AppendLine();
+        md.AppendLine("| Alias | Canonical | Reason |\n|---|---|---|");
+        foreach (var a in aliases) md.AppendLine($"| {a.Alias} | {a.Canonical} | {a.Reason} |");
+        md.AppendLine();
+        md.AppendLine("## Provenance and licence");
+        md.AppendLine();
+        md.AppendLine("* Race results: nascaR.data by Kyle Grealis (GPL-3 package; data compiled with permission from DriverAverages.com). The app ships only the derived factual driver ↔ car-number ↔ race association table, with this attribution; rebuild it any time with DataTools.");
+        md.AppendLine("* Seed: `data/seed/nr2003_driver_number_seed.csv` (230 researched rows supplied with the project, source URLs preserved per row).");
+        md.AppendLine("* Car numbers are stored as text everywhere, so 0, 00, 01, 07 and 08 stay distinct.");
+
+        var summary = $"entries={entries.Count} associations={stats.Associations} drivers={stats.Drivers} seasons={stats.SeasonsCovered} seed={stats.SeedRows} confirmed={stats.SeedVerified} seed-only={stats.SeedUnverified} :: " +
+                      string.Join(", ", classes.OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}"));
+        return new Report(md.ToString(), disc.ToString(), summary);
+    }
+}
+
+public static class NumbersCommand
+{
+    public static int Run(Dictionary<string, string> o)
+    {
+        DriverCatalog catalog;
+        using (var fs = File.OpenRead(o.Req("catalog")))
+        using (var gz = new GZipStream(fs, CompressionMode.Decompress))
+        using (var r = new StreamReader(gz, Encoding.UTF8))
+        {
+            var (entries, aliases) = DriverCatalog.ReadCatalogCsv(r);
+            catalog = new DriverCatalog(entries, [], aliases);
+        }
+        var outDir = o.Req("out");
+        var requests = Enum.GetValues<SeriesId>()
+            .SelectMany(s => Enumerable.Range(2007, 20).SelectMany(y => catalog.Season(s, y)))
+            .Select(a => new NumberLogoRequest(a.Series, a.Year, a.DriverName, a.CarNumber, a.Teams.FirstOrDefault(), a.DriverKey))
+            .ToList();
+        var svc = new NumberLogoService(Path.Combine(Path.GetTempPath(), "nr2003-numbers-cache"), Path.Combine(Path.GetTempPath(), "nr2003-numbers-user"));
+        var n = svc.ExportBatch(requests, outDir, NumberStyle.Classic, new Progress<int>(c => { if (c % 1000 == 0) Console.WriteLine($"{c}..."); }));
+        var total = Directory.GetFiles(outDir, "*.png", SearchOption.AllDirectories).Length;
+        Console.WriteLine($"associations={requests.Count} written-now={n} png-files-total={total}");
+        return 0;
+    }
+}
+
+public static class SamplesCommand
+{
+    public static int Run(Dictionary<string, string> o)
+    {
+        var outDir = o.Req("out");
+        Directory.CreateDirectory(outDir);
+        var catalog = DriverCatalog.LoadEmbedded();
+        var count = 0;
+        foreach (var id in RulesPresets.AllIds)
+        {
+            var rules = RulesPresets.Get(id);
+            var size = rules.Series switch { SeriesId.Cup => 40, SeriesId.Nxs => 38, _ => 32 };
+            var roster = catalog.TopRoster(rules.Series, rules.Year, size * 2);
+            var field = new List<SyntheticDriver>();
+            var used = new HashSet<string>();
+            foreach (var a in roster)
+            {
+                if (field.Count >= size) break;
+                if (!used.Add(a.CarNumber)) continue;
+                field.Add(new SyntheticDriver(a.DriverName, a.CarNumber, 60 - field.Count, a.Teams.FirstOrDefault()));
+            }
+            while (field.Count < size) field.Add(new SyntheticDriver($"Sample Driver {field.Count + 1}", (field.Count + 100).ToString(CultureInfo.InvariantCulture), 10));
+            var layout = ((count + count / 3) % 3) switch { 0 => SyntheticLayout.Classic, 1 => SyntheticLayout.Compact, _ => SyntheticLayout.NoLapsLed };
+            var race = SyntheticExportWriter.Simulate(field, $"SYNTHETIC {rules.Year} {SeriesInfo.ShortName(rules.Series)} Sample 300", "Sample Speedway", 200, rules.Year + count);
+            var file = Path.Combine(outDir, $"SYNTHETIC_{rules.Series.Code()}_{rules.Year}_{layout.ToString().ToLowerInvariant()}.html");
+            File.WriteAllText(file, SyntheticExportWriter.ToHtml(race, layout), new UTF8Encoding(false));
+            count++;
+        }
+        File.WriteAllText(Path.Combine(outDir, "README.txt"),
+            "Every file in this folder is SYNTHETIC TEST DATA generated by NR2003 Season Manager DataTools.\n" +
+            "They imitate the general layout of NR2003 HTML result exports for testing the importer.\n" +
+            "They are NOT real NR2003 exports and NOT real race results. Driver names/numbers come from the historical catalog; finishing orders are random.\n");
+        Console.WriteLine($"samples={count} -> {outDir}");
+        return 0;
+    }
+}

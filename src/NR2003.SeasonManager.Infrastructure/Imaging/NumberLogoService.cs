@@ -16,12 +16,15 @@ public sealed class NumberLogoService
 {
     private readonly string _cacheRoot;
     private readonly string _userRoot;
+    private readonly string? _bundledRoot;
     private readonly Lock _gate = new();
 
-    public NumberLogoService(string cacheRoot, string userArtRoot)
+    /// <param name="bundledRoot">Optional read-only folder of pre-generated Classic PNGs shipped with the app (Assets/NumberLogos).</param>
+    public NumberLogoService(string cacheRoot, string userArtRoot, string? bundledRoot = null)
     {
         _cacheRoot = cacheRoot;
         _userRoot = userArtRoot;
+        _bundledRoot = bundledRoot is not null && Directory.Exists(bundledRoot) ? bundledRoot : null;
         Directory.CreateDirectory(_cacheRoot);
         Directory.CreateDirectory(_userRoot);
     }
@@ -46,6 +49,11 @@ public sealed class NumberLogoService
         var user = UserArtPathFor(r);
         if (File.Exists(user)) return new NumberLogoResult(user, true, false, "User-supplied artwork");
 
+        if (s == NumberStyle.Classic && _bundledRoot is not null)
+        {
+            var bundled = Path.Combine(_bundledRoot, RelativePath(r, s));
+            if (File.Exists(bundled)) return new NumberLogoResult(bundled, false, false, "Bundled generated artwork");
+        }
         var path = Path.Combine(_cacheRoot, RelativePath(r, s));
         var fallback = !NumberLogoRenderer.IsRenderable(r.CarNumber);
         if (!File.Exists(path))
@@ -98,6 +106,7 @@ public sealed class NumberLogoService
         foreach (var r in requests)
         {
             var dest = Path.Combine(destinationRoot, RelativePath(r, NumberStyle.Classic));
+            if (File.Exists(dest)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             var spec = new NumberArtSpec(r.CarNumber, style, NumberLogoRenderer.AccentFor(r.Team ?? r.DriverName), SKColors.White);
             File.WriteAllBytes(dest, NumberLogoRenderer.RenderPng(spec));

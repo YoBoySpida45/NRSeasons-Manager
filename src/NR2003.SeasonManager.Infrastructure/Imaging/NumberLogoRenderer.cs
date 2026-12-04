@@ -27,19 +27,20 @@ public static class NumberLogoRenderer
     // Centre-line polylines for each digit in a 50 x 90 box (y down). Original design.
     private static readonly Dictionary<char, float[][]> Glyphs = new()
     {
-        ['0'] = [[0, 0, 50, 0, 50, 90, 0, 90, 0, 0]],
-        ['1'] = [[12, 14, 30, 0, 30, 90]],
-        ['2'] = [[0, 0, 50, 0, 50, 45, 0, 45, 0, 90, 52, 90]],
-        ['3'] = [[0, 0, 50, 0, 50, 90, 0, 90], [14, 45, 50, 45]],
-        ['4'] = [[2, 0, 0, 54, 52, 54], [40, 22, 40, 90]],
-        ['5'] = [[50, 0, 0, 0, 0, 45, 50, 45, 50, 90, 0, 90]],
-        ['6'] = [[50, 0, 0, 0, 0, 90, 50, 90, 50, 45, 0, 45]],
-        ['7'] = [[0, 0, 50, 0, 22, 90]],
-        ['8'] = [[0, 0, 50, 0, 50, 90, 0, 90, 0, 0], [0, 45, 50, 45]],
-        ['9'] = [[50, 45, 0, 45, 0, 0, 50, 0, 50, 90, 0, 90]],
+        ['0'] = [[0, 0, 56, 0, 56, 92, 0, 92, 0, 0]],
+        ['1'] = [[14, 16, 34, 0, 34, 92]],
+        ['2'] = [[0, 0, 56, 0, 56, 46, 0, 46, 0, 92, 58, 92]],
+        ['3'] = [[0, 0, 56, 0, 56, 92, 0, 92], [16, 46, 56, 46]],
+        ['4'] = [[2, 0, 0, 56, 58, 56], [44, 24, 44, 92]],
+        ['5'] = [[56, 0, 0, 0, 0, 46, 56, 46, 56, 92, 0, 92]],
+        ['6'] = [[56, 0, 0, 0, 0, 92, 56, 92, 56, 46, 0, 46]],
+        ['7'] = [[0, 0, 56, 0, 24, 92]],
+        ['8'] = [[0, 0, 56, 0, 56, 92, 0, 92, 0, 0], [0, 46, 56, 46]],
+        ['9'] = [[56, 46, 0, 46, 0, 0, 56, 0, 56, 92, 0, 92]],
     };
 
-    private const float GlyphW = 50, GlyphH = 90, Gap = 18, StrokeWidth = 17;
+    private const float GlyphW = 56, GlyphH = 92, Gap = 30, StrokeWidth = 15;
+    private const float Keyline = 16, AccentLine = 10;
 
     public static bool IsRenderable(string carNumber) =>
         !string.IsNullOrEmpty(carNumber) && carNumber.Length <= 3 && carNumber.All(char.IsDigit);
@@ -103,12 +104,12 @@ public static class NumberLogoRenderer
 
         using var path = BuildNumberPath(number, italic: spec.Style == NumberStyle.Speed);
         var bounds = path.TightBounds;
-        // Consistent visible height: numerals fill 70% of canvas height; very wide numbers shrink to fit.
-        var outline = StrokeWidth * 0.9f;
-        var targetH = spec.Height * 0.70f;
-        var scale = targetH / (bounds.Height + outline * 2);
-        var maxW = spec.Width * 0.90f;
-        if ((bounds.Width + outline * 2) * scale > maxW) scale = maxW / (bounds.Width + outline * 2);
+        // Consistent visible height: numerals (with outlines) fill ~72% of the canvas; wide numbers shrink to fit.
+        var pad = Keyline / 2 + 4;
+        var targetH = spec.Height * 0.72f;
+        var scale = targetH / (bounds.Height + pad * 2);
+        var maxW = spec.Width * 0.92f;
+        if ((bounds.Width + pad * 2) * scale > maxW) scale = maxW / (bounds.Width + pad * 2);
         canvas.Translate(spec.Width / 2f, spec.Height / 2f);
         canvas.Scale(scale);
         canvas.Translate(-bounds.MidX, -bounds.MidY);
@@ -117,25 +118,25 @@ public static class NumberLogoRenderer
         switch (spec.Style)
         {
             case NumberStyle.Classic:
-                Stroke(canvas, path, dark, outline * 2.6f);
-                Stroke(canvas, path, spec.Accent, outline * 1.7f);
+                Stroke(canvas, path, dark, Keyline);
+                Stroke(canvas, path, spec.Accent, AccentLine);
                 Fill(canvas, path, spec.Fill);
                 break;
             case NumberStyle.Speed:
                 canvas.Save();
-                canvas.Translate(7, 6);
-                Stroke(canvas, path, dark.WithAlpha(170), outline * 1.8f);
+                canvas.Translate(6, 5);
+                Stroke(canvas, path, dark.WithAlpha(170), Keyline * 0.8f);
                 Fill(canvas, path, dark.WithAlpha(170));
                 canvas.Restore();
-                Stroke(canvas, path, spec.Fill, outline * 1.6f);
+                Stroke(canvas, path, spec.Fill, AccentLine);
                 Fill(canvas, path, spec.Accent);
                 break;
             case NumberStyle.Outline:
-                Stroke(canvas, path, dark, outline * 1.9f);
-                Stroke(canvas, path, spec.Accent, outline * 1.1f);
+                Stroke(canvas, path, dark, Keyline);
+                Stroke(canvas, path, spec.Accent, AccentLine);
                 using (var hole = new SKPaint { BlendMode = SKBlendMode.Clear, IsAntialias = true, Style = SKPaintStyle.Fill })
                     canvas.DrawPath(path, hole);
-                Stroke(canvas, path, spec.Fill.WithAlpha(230), outline * 0.22f);
+                Stroke(canvas, path, spec.Fill.WithAlpha(230), 2.5f);
                 break;
         }
         canvas.Flush();
