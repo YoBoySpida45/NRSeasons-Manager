@@ -71,7 +71,7 @@ public static class NumberLogoRenderer
             }
             x += GlyphW + Gap;
         }
-        using var simplified = path.Simplify();
+        var simplified = path.Simplify();
         var result = simplified ?? path;
         if (!ReferenceEquals(result, path)) path.Dispose();
         if (italic) result.Transform(SKMatrix.CreateSkew(-0.22f, 0));
