@@ -19,14 +19,17 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
     private readonly List<string> _failures = [];
     private readonly List<string> _shots = [];
     private readonly BindingErrorListener _bindings = new();
+    private bool _bindingCanarySeen;
 
     /// <summary>Collects WPF data-binding path errors (a misspelt property shows as a blank, not a crash).</summary>
     private sealed class BindingErrorListener : System.Diagnostics.TraceListener
     {
         public readonly SortedSet<string> Errors = new(StringComparer.Ordinal);
+        public int Messages;
         public override void Write(string? message) { }
         public override void WriteLine(string? message)
         {
+            Interlocked.Increment(ref Messages);
             if (message is null || !message.Contains("BindingExpression path error", StringComparison.Ordinal)) return;
             // keep the property/type part; drop per-instance hash codes so duplicates collapse
             var text = System.Text.RegularExpressions.Regex.Replace(message, @"HashCode=\d+", "");
@@ -42,6 +45,18 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
         System.Diagnostics.PresentationTraceSources.DataBindingSource.Switch.Level = System.Diagnostics.SourceLevels.Warning;
         try
         {
+            // Canary: a deliberately broken binding proves the listener really receives binding errors.
+            var probe = new System.Windows.Controls.TextBlock { DataContext = new object() };
+            probe.SetBinding(System.Windows.Controls.TextBlock.TextProperty, new System.Windows.Data.Binding("SelfTestCanaryMissingProperty"));
+            await Settle();
+            lock (_bindings.Errors)
+            {
+                var canary = _bindings.Errors.Where(e => e.Contains("SelfTestCanaryMissingProperty", StringComparison.Ordinal)).ToList();
+                if (canary.Count == 0) _failures.Add("Binding-error listener did not observe the canary binding error; binding checks would be ineffective.");
+                foreach (var c in canary) _bindings.Errors.Remove(c);
+                _bindingCanarySeen = canary.Count > 0;
+            }
+
             vm.Services.Demo.SeedStandardDemos();
             vm.Start();
             var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080) };
@@ -107,7 +122,7 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
 
         System.Diagnostics.PresentationTraceSources.DataBindingSource.Listeners.Remove(_bindings);
         foreach (var b in _bindings.Errors) _failures.Add("Binding: " + b);
-        var report = new { ok = _failures.Count == 0, mode = smoke ? "smoke" : "screenshots", utc = DateTime.UtcNow, failures = _failures, screenshots = _shots, seasons = vm.SeasonList.Select(s => s.Season.Name).ToList() };
+        var report = new { ok = _failures.Count == 0, mode = smoke ? "smoke" : "screenshots", utc = DateTime.UtcNow, bindingTraceMessages = _bindings.Messages, bindingPathErrors = _bindings.Errors.Count, bindingCanarySeen = _bindingCanarySeen, failures = _failures, screenshots = _shots, seasons = vm.SeasonList.Select(s => s.Season.Name).ToList() };
         var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
         App.Log("Self-test report: " + json);
         if (screenshotDir is not null) File.WriteAllText(Path.Combine(screenshotDir, "selftest-report.json"), json, new UTF8Encoding(false));
@@ -116,9 +131,13 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
         return _failures.Count == 0 ? 0 : 1;
     }
 
+    // 0 = 2016 Cup elimination, 1 = 2026 O'Reilly Chase, 2 = 2012 Truck full season (the standard demo specs)
     private void Select(int index)
     {
-        if (index < vm.SeasonList.Count) vm.SelectedSeason = vm.SeasonList[index];
+        var name = Infrastructure.Services.DemoSeeder.StandardDemos[index].Name;
+        var match = vm.SeasonList.FirstOrDefault(s => s.Season.Name == name);
+        if (match is null) _failures.Add($"Demo season '{name}' not found");
+        else vm.SelectedSeason = match;
     }
 
     private async Task Settle()
@@ -134,17 +153,18 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
         if (dir is null) return;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
         var root = (FrameworkElement)window.Content;
-        var w = (int)Math.Round(root.ActualWidth);
-        var h = (int)Math.Round(root.ActualHeight);
-        if (w <= 0 || h <= 0) return;
+        // Lay the root out at exactly the target size (the build machine's screen may be smaller than the
+        // window, and Windows clamps window size to the screen), then render it 1:1.
+        var w = (int)root.Width;
+        var h = (int)root.Height;
+        root.Measure(new Size(w, h));
+        root.Arrange(new Rect(0, 0, w, h));
+        root.UpdateLayout();
         var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
-        var dv = new DrawingVisual();
-        using (var dc = dv.RenderOpen())
-        {
-            dc.DrawRectangle((Brush)Application.Current.FindResource("Bg"), null, new Rect(0, 0, w, h));
-            dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
-        }
-        rtb.Render(dv);
+        var bg = new DrawingVisual();
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle((Brush)Application.Current.FindResource("Bg"), null, new Rect(0, 0, w, h));
+        rtb.Render(bg);
+        rtb.Render(root);
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(rtb));
         var path = Path.Combine(dir, name + ".png");
