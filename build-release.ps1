@@ -58,24 +58,33 @@ if (-not $SkipNumberArt) {
 }
 
 Step 'Documentation'
-foreach ($f in 'README.md', 'RULES_AND_SOURCES.md', 'THIRD_PARTY_NOTICES.md') {
+foreach ($f in 'README.md', 'RULES_AND_SOURCES.md', 'THIRD_PARTY_NOTICES.md', 'licenses') {
     $p = Join-Path $root $f
-    if (Test-Path $p) { Copy-Item $p $out }
+    if (Test-Path $p) { Copy-Item $p $out -Recurse }
 }
 
 function Invoke-SelfTest([string[]]$arguments, [string]$label) {
     $report = Join-Path $dist "selftest-$label.json"
-    if (Test-Path $report) { Remove-Item $report }
+    $data = Join-Path $dist "selftest-data-$label"
+    foreach ($x in $report, $data) { if (Test-Path $x) { Remove-Item $x -Recurse -Force } }
     $env:NR2003SM_SELFTEST_REPORT = $report
     try {
-        $p = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
-        if (-not $p.WaitForExit($SelfTestTimeoutSeconds * 1000)) { $p.Kill(); throw "Self-test '$label' timed out after $SelfTestTimeoutSeconds s" }
-        $code = $p.ExitCode
+        $p = Start-Process -FilePath $exe -ArgumentList ($arguments + @('--data', "`"$data`"")) -PassThru
+        if (-not $p.WaitForExit($SelfTestTimeoutSeconds * 1000)) { $p.Kill(); $code = -1; Write-Warning "Self-test '$label' timed out after $SelfTestTimeoutSeconds s" }
+        else { $code = $p.ExitCode }
     }
     finally { Remove-Item Env:NR2003SM_SELFTEST_REPORT -ErrorAction SilentlyContinue }
     if (Test-Path $report) { Get-Content $report | Write-Host }
     else { Write-Warning "No self-test report written for '$label'" }
-    if ($code -ne 0) { throw "Self-test '$label' failed with exit code $code" }
+    if ($code -ne 0) {
+        $log = Join-Path $data 'Logs/app.log'
+        if (Test-Path $log) { Write-Host "---- app.log ----"; Get-Content $log -Tail 200 | Write-Host }
+        else { Write-Warning "No app log at $log" }
+        Write-Host "---- Windows event log (.NET Runtime / Application Error) ----"
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 4 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.ProviderName)"; Write-Host $_.Message }
+        throw "Self-test '$label' failed with exit code $code"
+    }
     Write-Host "Self-test '$label' passed." -ForegroundColor Green
 }
 

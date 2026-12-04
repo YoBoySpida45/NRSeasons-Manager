@@ -24,6 +24,20 @@ public partial class App : Application
         catch { /* logging must never crash the app */ }
     }
 
+    /// <summary>In self-test mode a crash still produces a machine-readable report for CI.</summary>
+    private static void WriteCrashReport(Exception ex)
+    {
+        try
+        {
+            var path = Environment.GetEnvironmentVariable("NR2003SM_SELFTEST_REPORT");
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var json = System.Text.Json.JsonSerializer.Serialize(new { ok = false, crashed = true, failures = new[] { ex.ToString() } },
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(path, json);
+        }
+        catch { /* best effort */ }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -37,7 +51,11 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ex) =>
         {
             Log("UNHANDLED (UI): " + ex.Exception);
-            if (automated) { Console.Error.WriteLine(ex.Exception); Shutdown(3); ex.Handled = true; return; }
+            if (automated)
+            {
+                WriteCrashReport(ex.Exception);
+                Shutdown(3); ex.Handled = true; return;
+            }
             MessageBox.Show($"Something went wrong:\n\n{ex.Exception.Message}\n\nYour data is safe; details were written to the log in the data folder.", "NR2003 Season Manager", MessageBoxButton.OK, MessageBoxImage.Error);
             ex.Handled = true;
         };
@@ -55,7 +73,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log("Startup failed: " + ex);
-            if (automated) { Console.Error.WriteLine(ex); Shutdown(2); return; }
+            if (automated) { WriteCrashReport(ex); Shutdown(2); return; }
             MessageBox.Show("NR2003 Season Manager could not open its data folder:\n\n" + ex.Message, "Start-up error", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(2);
             return;
