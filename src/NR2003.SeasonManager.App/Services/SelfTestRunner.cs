@@ -59,19 +59,20 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
 
             vm.Services.Demo.SeedStandardDemos();
             vm.Start();
-            LiftWindowSizeLimit();
             var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080), (1084, 660) }; // last = smallest window (MinWidth 1100)
+            if (screenshotDir is not null) DetachForOffscreenLayout();
             foreach (var (w, h) in sizes)
             {
-                var root = (FrameworkElement)window.Content;
-                root.Width = w;
-                root.Height = h;
-                window.SizeToContent = SizeToContent.WidthAndHeight;
-                window.Left = 0; window.Top = 0;
+                var root = _root ?? (FrameworkElement)window.Content;
+                if (_root is not null)
+                {
+                    root.Width = w;
+                    root.Height = h;
+                }
                 await Settle();
-                App.Log($"Self-test layout {w}x{h}: window {window.ActualWidth:0}x{window.ActualHeight:0}, root {root.ActualWidth:0}x{root.ActualHeight:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
-                if (Math.Abs(root.ActualWidth - w) > 1 || Math.Abs(root.ActualHeight - h) > 1)
-                    _failures.Add($"Could not lay the window out at {w}x{h} (got {root.ActualWidth:0}x{root.ActualHeight:0})");
+                App.Log($"Self-test layout {w}x{h}: root {root.ActualWidth:0}x{root.ActualHeight:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
+                if (_root is not null && (Math.Abs(root.ActualWidth - w) > 1 || Math.Abs(root.ActualHeight - h) > 1))
+                    _failures.Add($"Could not lay the UI out at {w}x{h} (got {root.ActualWidth:0}x{root.ActualHeight:0})");
                 var dir = screenshotDir is null ? null : Path.Combine(screenshotDir, $"{w}x{h}");
                 if (dir is not null) Directory.CreateDirectory(dir);
                 var n = 0;
@@ -151,39 +152,43 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
     {
         for (var i = 0; i < 3; i++)
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        window.UpdateLayout();
+        if (_root is { } r)
+        {
+            r.Measure(new Size(r.Width, r.Height));
+            r.Arrange(new Rect(0, 0, r.Width, r.Height));
+            r.UpdateLayout();
+            for (var i = 0; i < 2; i++)
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            r.UpdateLayout();
+        }
+        else window.UpdateLayout();
         if (vm.CurrentPage is PageViewModel p && p.Error is { } e) _failures.Add($"{p.Title}: {e}");
     }
 
-    // Build agents often have a 1024x768 desktop; Windows caps a window at the screen size via WM_GETMINMAXINFO.
-    // Raising the cap lets the self-test lay the UI out at the real target resolutions.
-    private void LiftWindowSizeLimit()
+    // Screenshots are laid out off-screen: build agents often have a 1024x768 desktop and Windows/WPF cap a
+    // window at the screen size, so the window's own content cannot be laid out at 1366x768 or 1920x1080 there.
+    // The detached root keeps the window's inherited text settings and the view model, and is laid out manually.
+    private FrameworkElement? _root;
+
+    private void DetachForOffscreenLayout()
     {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-        System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
-        {
-            const int WM_GETMINMAXINFO = 0x0024;
-            if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
-            var mmi = System.Runtime.InteropServices.Marshal.PtrToStructure<MinMaxInfo>(l);
-            mmi.MaxSize = new Pt { X = 8000, Y = 8000 };
-            mmi.MaxTrackSize = new Pt { X = 8000, Y = 8000 };
-            System.Runtime.InteropServices.Marshal.StructureToPtr(mmi, l, false);
-            handled = true;
-            return IntPtr.Zero;
-        });
+        var root = (FrameworkElement)window.Content;
+        window.Content = null;
+        root.DataContext = vm;
+        System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
+        System.Windows.Documents.TextElement.SetFontSize(root, window.FontSize);
+        System.Windows.Documents.TextElement.SetForeground(root, window.Foreground);
+        TextOptions.SetTextFormattingMode(root, TextOptions.GetTextFormattingMode(window));
+        root.UseLayoutRounding = true;
+        root.SnapsToDevicePixels = true;
+        _root = root;
     }
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct Pt { public int X; public int Y; }
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct MinMaxInfo { public Pt Reserved; public Pt MaxSize; public Pt MaxPosition; public Pt MinTrackSize; public Pt MaxTrackSize; }
 
     private async Task Shot(string? dir, string name)
     {
         if (dir is null) return;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
-        var root = (FrameworkElement)window.Content;
+        var root = _root ?? (FrameworkElement)window.Content;
         // Lay the root out at exactly the target size (the build machine's screen may be smaller than the
         // window, and Windows clamps window size to the screen), then render it 1:1.
         var w = (int)root.Width;

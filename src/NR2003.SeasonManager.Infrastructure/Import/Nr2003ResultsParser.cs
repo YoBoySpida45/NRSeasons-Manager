@@ -269,7 +269,9 @@ public static class Nr2003ResultsParser
         var totalLaps = parsed.Select(r => r.Laps ?? 0).DefaultIfEmpty(0).Max();
         var lapsFromText = Regex.Match(bodyText, @"(\d{1,4})\s+laps\b", RegexOptions.IgnoreCase);
         var track = DetectTrack(doc, title);
-        var seriesHint = DetectSeries(title + " " + bodyText);
+        // Only the title and headings: driver names in the tables (e.g. Kyle Busch) must not look like a series name.
+        var headings = string.Join(" ", doc.QuerySelectorAll("h1,h2,h3,h4,h5,h6").Select(h => h.TextContent));
+        var seriesHint = DetectSeries(title + " " + headings);
 
         var confidence = Math.Clamp(best.Info.Score / 22.0, 0, 1);
         if (parsed.Count < 2) { issues.Add(new ParseIssue("too-few-rows", "The race table has fewer than two result rows.", true)); }
@@ -394,8 +396,8 @@ public static class Nr2003ResultsParser
     private static string? DetectSeries(string text)
     {
         var t = text.ToLowerInvariant();
-        if (Regex.IsMatch(t, @"\btruck|craftsman|camping world truck|gander")) return "truck";
-        if (Regex.IsMatch(t, @"busch|nationwide|xfinity|o'reilly|oreilly|grand national")) return "nxs";
+        if (Regex.IsMatch(t, @"\btruck series|craftsman truck|camping world truck|gander (rv|outdoors) truck|\btrucks?\b")) return "truck";
+        if (Regex.IsMatch(t, @"busch (grand national )?series|busch grand national|nationwide series|xfinity series|o'?reilly (auto parts )?series|\bnxs\b")) return "nxs";
         if (Regex.IsMatch(t, @"winston cup|nextel cup|sprint cup|cup series|\bcup\b")) return "cup";
         return null;
     }

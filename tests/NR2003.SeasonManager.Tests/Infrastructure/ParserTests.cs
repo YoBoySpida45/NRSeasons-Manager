@@ -9,6 +9,22 @@ public class ParserTests
     private static ParsedExport ParseFixture(string name) =>
         Nr2003ResultsParser.Parse(ImportService.DecodeHtml(File.ReadAllBytes(TestEnv.Fixture("Parser", name))), name);
 
+    [Theory]
+    [InlineData("Sprint Cup Series - Race 12", "cup")]
+    [InlineData("Phoenix 200", null)]
+    [InlineData("Xfinity Series at Phoenix", "nxs")]
+    [InlineData("Camping World Truck Series", "truck")]
+    public void SeriesHintComesFromTitleNotDriverNames(string title, string? expected)
+    {
+        // Kyle Busch / Kurt Busch in the results must never make a Cup export look like a Busch Series export.
+        var rows = string.Join("", Enumerable.Range(1, 5).Select(i =>
+            $"<tr><td>{i}</td><td>{i + 10}</td><td>{(i == 1 ? "Kyle Busch" : i == 2 ? "Kurt Busch" : "Driver " + i)}</td><td>200</td><td>{(i == 1 ? 50 : 0)}</td><td>Running</td></tr>"));
+        var html = $"<html><head><title>{title}</title></head><body><h1>{title}</h1><table><tr><td>POS</td><td>#</td><td>DRIVER</td><td>LAPS</td><td>LED</td><td>STATUS</td></tr>{rows}</table></body></html>";
+        var p = Nr2003ResultsParser.Parse(html, "x.html");
+        Assert.True(p.Success);
+        Assert.Equal(expected, p.SeriesHint);
+    }
+
     [Fact]
     public void Messy_whitespace_entities_and_leading_zero_numbers()
     {
