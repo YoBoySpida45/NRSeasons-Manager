@@ -118,7 +118,7 @@ public sealed partial class NewSeasonWizardViewModel(MainViewModel main) : PageV
     public override string Title => "New Season";
     public override bool RequiresSeason => false;
     public static readonly string[] StepNames = ["Series & year", "Rules", "Schedule", "Roster", "Details", "Review"];
-    public IReadOnlyList<string> Steps => StepNames;
+    public IReadOnlyList<WizardStepVm> Steps => WizardStepVm.For(StepNames, Step);
 
     public IReadOnlyList<SeriesId> SeriesOptions { get; } = SeriesInfo.All;
     public IReadOnlyList<int> YearOptions { get; } = Enumerable.Range(2000, 36).Reverse().ToList();
@@ -157,6 +157,7 @@ public sealed partial class NewSeasonWizardViewModel(MainViewModel main) : PageV
     partial void OnStepChanged(int value)
     {
         OnPropertyChanged(nameof(StepTitle));
+        OnPropertyChanged(nameof(Steps));
         OnPropertyChanged(nameof(IsFirst));
         OnPropertyChanged(nameof(IsLast));
         if (value == 5) BuildReview();

@@ -203,10 +203,21 @@
     </DataTemplate>
 
     <!-- ============================================================ wizard step header (shared) -->
-    <DataTemplate x:Key="StepChip">
-        <Border CornerRadius="12" Padding="10,4" Margin="0,0,6,0" Background="{StaticResource CardBg}" BorderBrush="{StaticResource Separator}" BorderThickness="1">
-            <TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource TextSecondary}" />
+    <DataTemplate x:Key="StepChip" DataType="{x:Type vm:WizardStepVm}">
+        <Border x:Name="Chip" CornerRadius="12" Padding="10,4" Margin="0,0,6,0" Background="{StaticResource CardBg}" BorderBrush="{StaticResource Separator}" BorderThickness="1">
+            <TextBlock x:Name="ChipText" Text="{Binding Label}" FontSize="11" Foreground="{StaticResource TextSecondary}" />
         </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                <Setter TargetName="ChipText" Property="Foreground" Value="{StaticResource Green}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                <Setter TargetName="Chip" Property="Background" Value="{StaticResource Accent}" />
+                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource Accent}" />
+                <Setter TargetName="ChipText" Property="Foreground" Value="{StaticResource Bg}" />
+                <Setter TargetName="ChipText" Property="FontWeight" Value="SemiBold" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- ============================================================ new season wizard -->

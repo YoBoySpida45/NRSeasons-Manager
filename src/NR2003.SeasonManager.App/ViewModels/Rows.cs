@@ -2,6 +2,15 @@ using NR2003.SeasonManager.Core.Calculation;
 
 namespace NR2003.SeasonManager.App.ViewModels;
 
+/// <summary>One chip in a wizard's step header: done, current or upcoming.</summary>
+public sealed record WizardStepVm(int Number, string Name, bool IsDone, bool IsCurrent)
+{
+    public string Label => IsDone ? $"✓ {Name}" : $"{Number}. {Name}";
+
+    public static IReadOnlyList<WizardStepVm> For(IReadOnlyList<string> names, int current) =>
+        names.Select((n, i) => new WizardStepVm(i + 1, n, i < current, i == current)).ToList();
+}
+
 public sealed record StandingRowVm(StandingRow Row, string CarNumber, string? ArtPath, string Team, bool BelowCut, bool IsCutline)
 {
     public int Rank => Row.Rank;

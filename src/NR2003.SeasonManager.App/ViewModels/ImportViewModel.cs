@@ -53,7 +53,7 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
 {
     public override string Title => "Import Results";
     public static readonly string[] StepNames = ["Race", "File", "Parse check", "Drivers", "Bonus data", "Duplicates", "Points preview", "Done"];
-    public IReadOnlyList<string> Steps => StepNames;
+    public IReadOnlyList<WizardStepVm> Steps => WizardStepVm.For(StepNames, Step);
 
     public ObservableCollection<ScheduleEvent> Events { get; } = [];
     public ObservableCollection<SampleFile> Samples { get; } = [];
@@ -120,6 +120,7 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
     private void Raise()
     {
         OnPropertyChanged(nameof(StepTitle));
+        OnPropertyChanged(nameof(Steps));
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoNext));
     }
