@@ -1,0 +1,154 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using NR2003.SeasonManager.App.ViewModels;
+
+namespace NR2003.SeasonManager.App.Services;
+
+/// <summary>
+/// Automated self-test used by CI and by <c>--smoke</c>/<c>--screenshots DIR</c>: seeds the three demo seasons
+/// (synthetic results through the real import pipeline), opens every screen and both wizards, fails on any
+/// screen error, and optionally writes PNG screenshots at 1366×768 and 1920×1080.
+/// </summary>
+public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? screenshotDir, bool smoke)
+{
+    private readonly List<string> _failures = [];
+    private readonly List<string> _shots = [];
+    private readonly BindingErrorListener _bindings = new();
+
+    /// <summary>Collects WPF data-binding path errors (a misspelt property shows as a blank, not a crash).</summary>
+    private sealed class BindingErrorListener : System.Diagnostics.TraceListener
+    {
+        public readonly SortedSet<string> Errors = new(StringComparer.Ordinal);
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message)
+        {
+            if (message is null || !message.Contains("BindingExpression path error", StringComparison.Ordinal)) return;
+            // keep the property/type part; drop per-instance hash codes so duplicates collapse
+            var text = System.Text.RegularExpressions.Regex.Replace(message, @"HashCode=\d+", "");
+            lock (Errors) Errors.Add(text);
+        }
+    }
+
+    public async Task<int> RunAsync()
+    {
+        window.Tag = "selftest";
+        System.Diagnostics.PresentationTraceSources.Refresh();
+        System.Diagnostics.PresentationTraceSources.DataBindingSource.Listeners.Add(_bindings);
+        System.Diagnostics.PresentationTraceSources.DataBindingSource.Switch.Level = System.Diagnostics.SourceLevels.Warning;
+        try
+        {
+            vm.Services.Demo.SeedStandardDemos();
+            vm.Start();
+            var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080) };
+            foreach (var (w, h) in sizes)
+            {
+                var root = (FrameworkElement)window.Content;
+                root.Width = w;
+                root.Height = h;
+                var dir = screenshotDir is null ? null : Path.Combine(screenshotDir, $"{w}x{h}");
+                if (dir is not null) Directory.CreateDirectory(dir);
+                var n = 0;
+
+                // every rail screen against the 2016 Cup demo (Round of 8)
+                Select(0);
+                foreach (var nav in vm.NavItems)
+                {
+                    vm.SelectedNav = nav;
+                    await Settle();
+                    await Shot(dir, $"{++n:D2}-{nav.Key}");
+                }
+                // championship screens for the other two demos
+                Select(1);
+                foreach (var key in new[] { "Dashboard", "Standings", "Chase", "Race" }) { vm.Navigate(key); await Settle(); await Shot(dir, $"{++n:D2}-{key}-2026-oreilly"); }
+                Select(2);
+                foreach (var key in new[] { "Dashboard", "Standings", "Chase" }) { vm.Navigate(key); await Settle(); await Shot(dir, $"{++n:D2}-{key}-2012-truck"); }
+
+                // new-season wizard, every step
+                vm.NewSeasonWizard();
+                var wiz = (NewSeasonWizardViewModel)vm.CurrentPage!;
+                for (var step = 0; step < NewSeasonWizardViewModel.StepNames.Length; step++)
+                {
+                    if (step == 3) wiz.LoadHistoricalRosterCommand.Execute(null);
+                    wiz.Step = step;
+                    await Settle();
+                    await Shot(dir, $"{++n:D2}-NewSeason-step{step + 1}");
+                }
+
+                // import wizard with a synthetic sample, steps 1-7 (no commit, so the demo stays unchanged)
+                Select(0);
+                vm.Navigate("Import");
+                var imp = (ImportViewModel)vm.CurrentPage!;
+                imp.RestartCommand.Execute(null);
+                await Settle();
+                await Shot(dir, $"{++n:D2}-Import-step1");
+                imp.SelectedSample = imp.Samples.FirstOrDefault(s => s.Name.Contains("cup_2016", StringComparison.Ordinal)) ?? imp.Samples.FirstOrDefault();
+                imp.UseSampleCommand.Execute(null);
+                for (var step = 1; step < 7; step++)
+                {
+                    await Settle();
+                    await Shot(dir, $"{++n:D2}-Import-step{step + 1}");
+                    if (!imp.CanGoNext) break;
+                    imp.NextCommand.Execute(null);
+                }
+                await Settle();
+                await Shot(dir, $"{++n:D2}-Import-preview");
+                if (imp.Error is not null) _failures.Add("Import wizard: " + imp.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            _failures.Add("Exception: " + ex);
+        }
+
+        System.Diagnostics.PresentationTraceSources.DataBindingSource.Listeners.Remove(_bindings);
+        foreach (var b in _bindings.Errors) _failures.Add("Binding: " + b);
+        var report = new { ok = _failures.Count == 0, mode = smoke ? "smoke" : "screenshots", utc = DateTime.UtcNow, failures = _failures, screenshots = _shots, seasons = vm.SeasonList.Select(s => s.Season.Name).ToList() };
+        var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
+        App.Log("Self-test report: " + json);
+        if (screenshotDir is not null) File.WriteAllText(Path.Combine(screenshotDir, "selftest-report.json"), json, new UTF8Encoding(false));
+        var reportPath = Environment.GetEnvironmentVariable("NR2003SM_SELFTEST_REPORT");
+        if (!string.IsNullOrWhiteSpace(reportPath)) File.WriteAllText(reportPath, json, new UTF8Encoding(false));
+        return _failures.Count == 0 ? 0 : 1;
+    }
+
+    private void Select(int index)
+    {
+        if (index < vm.SeasonList.Count) vm.SelectedSeason = vm.SeasonList[index];
+    }
+
+    private async Task Settle()
+    {
+        for (var i = 0; i < 3; i++)
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout();
+        if (vm.CurrentPage is PageViewModel p && p.Error is { } e) _failures.Add($"{p.Title}: {e}");
+    }
+
+    private async Task Shot(string? dir, string name)
+    {
+        if (dir is null) return;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+        var root = (FrameworkElement)window.Content;
+        var w = (int)Math.Round(root.ActualWidth);
+        var h = (int)Math.Round(root.ActualHeight);
+        if (w <= 0 || h <= 0) return;
+        var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)Application.Current.FindResource("Bg"), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
+        }
+        rtb.Render(dv);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(rtb));
+        var path = Path.Combine(dir, name + ".png");
+        await using (var fs = File.Create(path)) enc.Save(fs);
+        _shots.Add(Path.GetRelativePath(screenshotDir!, path));
+    }
+}

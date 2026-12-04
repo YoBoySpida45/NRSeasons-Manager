@@ -1,0 +1,426 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:NR2003.SeasonManager.App.ViewModels"
+                    xmlns:c="clr-namespace:NR2003.SeasonManager.App.Controls">
+
+    <!-- ============================================================ shared row templates -->
+    <DataTemplate x:Key="StandingMini" DataType="{x:Type vm:StandingRowVm}">
+        <Grid Margin="0,3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="30" />
+                <ColumnDefinition Width="56" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="64" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Rank}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+            <Image Grid.Column="1" Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="26" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+            <TextBlock Grid.Column="2" Text="{Binding Driver}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="3" Text="{Binding ChaseText}" FontSize="11" Foreground="{Binding Row.ChaseStatus, Converter={StaticResource ChaseBrush}}" VerticalAlignment="Center" Margin="6,0" />
+            <TextBlock Grid.Column="4" Text="{Binding Points, StringFormat=N0}" FontFamily="{StaticResource NumberFont}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- ============================================================ no season -->
+    <DataTemplate DataType="{x:Type vm:NoSeasonViewModel}">
+        <Border Style="{StaticResource Card}" HorizontalAlignment="Left" MaxWidth="640" VerticalAlignment="Top">
+            <StackPanel>
+                <TextBlock Text="No season selected" Style="{StaticResource H2}" />
+                <TextBlock Style="{StaticResource Muted}" Text="This screen works on one season at a time. Create a season (pick series, year and a historical or custom ruleset), or load the three demo seasons to explore the app. Demo seasons contain SYNTHETIC results only." />
+                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button Style="{StaticResource Primary}" Content="Create a season" Command="{Binding NewSeasonCommand}" />
+                    <Button Content="Load demo seasons" Command="{Binding LoadDemosCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- ============================================================ dashboard -->
+    <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Style="{StaticResource Banner}" Visibility="{Binding IsDemo, Converter={StaticResource Vis}}">
+                    <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" Foreground="{StaticResource Amber}" />
+                </Border>
+                <DockPanel Margin="0,0,0,12">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Primary}" Command="{Binding GoImportCommand}" Content="Import next race" />
+                        <Button Command="{Binding GoStandingsCommand}" Content="Standings" />
+                        <Button Command="{Binding GoChaseCommand}" Content="Chase / Playoffs" Margin="0" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{Binding SeasonName}" Style="{StaticResource H2}" Margin="0" />
+                        <TextBlock Text="{Binding SeriesName}" Style="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding FormatText}" Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </DockPanel>
+
+                <UniformGrid Columns="4" Margin="-6,0">
+                    <Border Style="{StaticResource Card}" Margin="6,0,6,14">
+                        <StackPanel>
+                            <TextBlock Text="SEASON PROGRESS" Style="{StaticResource H3}" />
+                            <TextBlock Text="{Binding RacesText}" Style="{StaticResource BigNumber}" FontSize="22" Margin="0,6,0,8" />
+                            <ProgressBar Value="{Binding Progress}" Maximum="100" />
+                            <TextBlock Text="{Binding PhaseText}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6,0,6,14">
+                        <DockPanel>
+                            <Image DockPanel.Dock="Right" Source="{Binding LeaderArt, Converter={StaticResource Img}}" Width="74" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <StackPanel>
+                                <TextBlock Text="POINTS LEADER" Style="{StaticResource H3}" />
+                                <TextBlock Text="{Binding LeaderText}" FontSize="18" FontWeight="SemiBold" Margin="0,6,0,4" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding LeaderDetail}" Style="{StaticResource Caption}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6,0,6,14">
+                        <StackPanel>
+                            <TextBlock Text="LAST WINNER" Style="{StaticResource H3}" />
+                            <TextBlock Text="{Binding LastWinnerText}" FontSize="18" FontWeight="SemiBold" Margin="0,6,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding LastWinnerDetail}" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6,0,6,14">
+                        <StackPanel>
+                            <TextBlock Text="NEXT RACE" Style="{StaticResource H3}" />
+                            <TextBlock Text="{Binding NextRaceText}" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,4" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NextRaceDetail}" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Style="{StaticResource Banner}" Background="{StaticResource GreenSoft}" BorderBrush="{StaticResource Green}" Visibility="{Binding ChampionText, Converter={StaticResource Vis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE734;" Style="{StaticResource Icon}" Foreground="{StaticResource Green}" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding ChampionText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="2*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Points progression (current top 6)" Style="{StaticResource H2}" />
+                            <c:LineChart Series="{Binding Chart}" MarkerX="{Binding ChartMarker}" Height="290" />
+                            <TextBlock Text="Dashed amber line: first postseason race (points reset there)." Style="{StaticResource Caption}" Visibility="{Binding ChartMarker, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Standings" Style="{StaticResource H2}" />
+                            <ItemsControl ItemsSource="{Binding Top}" ItemTemplate="{StaticResource StandingMini}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Style="{StaticResource Card}" Visibility="{Binding Alerts.Count, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <TextBlock Text="Needs attention" Style="{StaticResource H2}" />
+                        <ItemsControl ItemsSource="{Binding Alerts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3">
+                                        <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource Amber}" Margin="0,0,8,0" />
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="1100" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- ============================================================ my seasons -->
+    <DataTemplate DataType="{x:Type vm:SeasonsViewModel}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="320" />
+            </Grid.ColumnDefinitions>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                    <Button Style="{StaticResource Primary}" Content="New season" Command="{Binding NewSeasonCommand}" />
+                    <Button Content="Load demo seasons" Command="{Binding LoadDemosCommand}" ToolTip="Creates three seasons from SYNTHETIC results" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,0,10" Visibility="{Binding Cards.Count, Converter={StaticResource VisNot}}"
+                           Text="You have no seasons yet. Create one, or load the demo seasons to explore." />
+                <ListBox ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource CardListItem}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Image Source="{Binding Logo}" Height="46" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <StackPanel Grid.Column="1" Margin="8,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                                        <Border Style="{StaticResource Pill}" Margin="10,0,0,0" Background="{StaticResource AmberSoft}" BorderBrush="{StaticResource Amber}" Visibility="{Binding IsDemo, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="DEMO" FontSize="10" Foreground="{StaticResource Amber}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Badge}" Style="{StaticResource Caption}" Foreground="{StaticResource Accent}" />
+                                    <TextBlock Text="{Binding Rules}" Style="{StaticResource Caption}" />
+                                    <ProgressBar Value="{Binding Percent}" Maximum="100" Margin="0,6,0,0" Width="260" HorizontalAlignment="Left" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding Progress}" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding Leader}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                                    <Button Content="Open" Margin="0,6,0,0" HorizontalAlignment="Right"
+                                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+            <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="{Binding Selected, Converter={StaticResource Vis}}">
+                <StackPanel>
+                    <TextBlock Text="Manage season" Style="{StaticResource H2}" />
+                    <TextBlock Text="Name" Style="{StaticResource Caption}" />
+                    <TextBox Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,8" AutomationProperties.Name="Season name" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Rename" Command="{Binding RenameCommand}" />
+                        <Button Content="Open" Command="{Binding OpenCommand}" />
+                    </StackPanel>
+                    <Separator Margin="0,14" Background="{StaticResource Separator}" />
+                    <TextBlock Style="{StaticResource Caption}" Text="Deleting removes the season, its results, revisions and audit history from the app database. Your NR2003 export files are never touched." />
+                    <Button Style="{StaticResource Danger}" Content="Delete season…" Command="{Binding DeleteCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </DataTemplate>
+
+    <!-- ============================================================ wizard step header (shared) -->
+    <DataTemplate x:Key="StepChip">
+        <Border CornerRadius="12" Padding="10,4" Margin="0,0,6,0" Background="{StaticResource Card}" BorderBrush="{StaticResource Separator}" BorderThickness="1">
+            <TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource TextSecondary}" />
+        </Border>
+    </DataTemplate>
+
+    <!-- ============================================================ new season wizard -->
+    <DataTemplate DataType="{x:Type vm:NewSeasonWizardViewModel}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <ItemsControl ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource StepChip}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <TextBlock Text="{Binding StepTitle}" Style="{StaticResource H2}" Margin="0,10,0,0" />
+            </StackPanel>
+            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Separator}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="Cancel" Style="{StaticResource Ghost}" Command="{Binding CancelCommand}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Back" Command="{Binding BackCommand}" IsEnabled="{Binding IsFirst, Converter={StaticResource Not}}" />
+                        <Button Content="Next" Style="{StaticResource Primary}" Command="{Binding NextCommand}" Visibility="{Binding IsLast, Converter={StaticResource VisNot}}" />
+                        <Button Content="Create season" Style="{StaticResource Primary}" Command="{Binding CreateCommand}" Visibility="{Binding IsLast, Converter={StaticResource Vis}}" IsEnabled="{Binding CanCreate}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Grid>
+                <!-- step 1: series & year -->
+                <Border VerticalAlignment="Top">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="320" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Series" Style="{StaticResource Caption}" />
+                            <ComboBox ItemsSource="{Binding SeriesOptions}" SelectedItem="{Binding Series}" Margin="0,4,0,12" AutomationProperties.Name="Series" />
+                            <TextBlock Text="Season year" Style="{StaticResource Caption}" />
+                            <ComboBox ItemsSource="{Binding YearOptions}" SelectedItem="{Binding Year}" Margin="0,4,0,12" AutomationProperties.Name="Year" />
+                            <TextBlock Style="{StaticResource Caption}" Text="Cup = NASCAR's top series · NXS = the second series (Busch / Nationwide / Xfinity / O'Reilly) · Truck = the Truck Series. The year controls historical branding, driver catalog and number art." />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="30,0,0,0">
+                            <Image Source="{Binding Logo}" Height="120" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <TextBlock Text="{Binding OfficialName}" Style="{StaticResource H2}" Margin="0,12,0,0" />
+                            <TextBlock Text="{Binding Year}" Style="{StaticResource BigNumber}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- step 2: rules -->
+                <Grid>
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="1"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="380" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ListBox ItemsSource="{Binding RulesOptions}" SelectedItem="{Binding SelectedRules}" ItemContainerStyle="{StaticResource CardListItem}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Kind}" Style="{StaticResource Caption}" Foreground="{StaticResource Accent}" />
+                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="520">
+                            <StackPanel>
+                                <TextBlock Text="{Binding EraNote}" Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                <TextBlock Text="{Binding RulesExplanation}" TextWrapping="Wrap" LineHeight="20" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <!-- step 3: schedule -->
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="2"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="Reset to standard calendar" Command="{Binding GenerateScheduleCommand}" />
+                        <Button Content="Import schedule CSV…" Command="{Binding ImportScheduleCsvCommand}" ToolTip="CSV columns: race,track,event,date,laps" />
+                        <Button Content="Add race" Command="{Binding AddEventCommand}" />
+                        <TextBlock Text="{Binding Events.Count, StringFormat={}{0} races}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="10,0" />
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding Events}" IsReadOnly="False" CanUserSortColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Index}" IsReadOnly="True" Width="50" />
+                            <DataGridTextColumn Header="Track" Binding="{Binding Track, UpdateSourceTrigger=PropertyChanged}" Width="220" />
+                            <DataGridTextColumn Header="Event name" Binding="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                            <DataGridTextColumn Header="Laps" Binding="{Binding Laps, TargetNullValue=''}" Width="80" />
+                            <DataGridTemplateColumn Header="" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Remove" Style="{StaticResource Ghost}" Command="{Binding DataContext.RemoveEventCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+
+                <!-- step 4: roster -->
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="3"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Button Content="Load historical roster" Command="{Binding LoadHistoricalRosterCommand}" />
+                        <Button Content="Select all" Style="{StaticResource Ghost}" Command="{Binding SelectAllDriversCommand}" />
+                        <Button Content="Select none" Style="{StaticResource Ghost}" Command="{Binding SelectNoDriversCommand}" />
+                        <TextBox Width="200" Text="{Binding NewDriverName, UpdateSourceTrigger=PropertyChanged}" Margin="16,0,6,0" ToolTip="Driver name" AutomationProperties.Name="New driver name" />
+                        <TextBox Width="60" Text="{Binding NewDriverNumber, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" ToolTip="Car number (keeps leading zeros)" AutomationProperties.Name="New driver number" />
+                        <Button Content="Add driver" Command="{Binding AddDriverCommand}" />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,0,0,8"
+                               Text="Pre-selected from the 2007–2026 historical catalog (most races first). Drivers that appear in imports but not here are added automatically and flagged 'needs review' for championship eligibility." />
+                    <DataGrid ItemsSource="{Binding Drivers}" IsReadOnly="False">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="Include" Binding="{Binding Include, UpdateSourceTrigger=PropertyChanged}" Width="70" />
+                            <DataGridTextColumn Header="#" Binding="{Binding CarNumber, UpdateSourceTrigger=PropertyChanged}" Width="60" />
+                            <DataGridTextColumn Header="Driver" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="220" />
+                            <DataGridTextColumn Header="Team" Binding="{Binding Team, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                            <DataGridTextColumn Header="Races (hist.)" Binding="{Binding Races}" IsReadOnly="True" Width="100" />
+                            <DataGridTextColumn Header="Source" Binding="{Binding Source}" IsReadOnly="True" Width="110" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+
+                <!-- step 5: details -->
+                <Border VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="4"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock Text="Season name" Style="{StaticResource Caption}" />
+                        <TextBox Text="{Binding SeasonName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" AutomationProperties.Name="Season name" />
+                        <TextBlock Text="Series display name (optional, overrides the historical branding)" Style="{StaticResource Caption}" />
+                        <TextBox Text="{Binding DisplaySeriesName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" AutomationProperties.Name="Series display name" />
+                        <TextBlock Text="NR2003 results export folder (optional — new HTML files there are offered for import)" Style="{StaticResource Caption}" />
+                        <DockPanel Margin="0,4,0,0">
+                            <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseFolderCommand}" Margin="8,0,0,0" />
+                            <TextBox Text="{Binding ResultsFolder, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Results folder" />
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- step 6: review -->
+                <Border VerticalAlignment="Top">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="5"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock Text="{Binding ReviewText}" TextWrapping="Wrap" LineHeight="22" FontSize="14" />
+                        <ItemsControl ItemsSource="{Binding Issues}" Margin="0,12,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- ============================================================ schedule -->
+    <DataTemplate DataType="{x:Type vm:ScheduleViewModel}">
+        <DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button Style="{StaticResource Primary}" Content="Save changes" Command="{Binding SaveChangesCommand}" />
+                <Button Content="Move up" Command="{Binding MoveUpCommand}" />
+                <Button Content="Move down" Command="{Binding MoveDownCommand}" />
+                <Button Content="Remove…" Command="{Binding RemoveCommand}" />
+                <Button Content="Export CSV…" Command="{Binding ExportCsvCommand}" />
+                <Button Content="Import results" Command="{Binding ImportResultsCommand}" />
+                <TextBox Width="150" Text="{Binding NewTrack, UpdateSourceTrigger=PropertyChanged}" Margin="16,0,6,0" ToolTip="Track for a new race" AutomationProperties.Name="New race track" />
+                <TextBox Width="190" Text="{Binding NewEvent, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" ToolTip="Event name for a new race" AutomationProperties.Name="New race name" />
+                <Button Content="Add race" Command="{Binding AddRaceCommand}" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,0,0,8" />
+            <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" IsReadOnly="False" CanUserSortColumns="False">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="#" Binding="{Binding Index}" IsReadOnly="True" Width="44" />
+                    <DataGridTextColumn Header="Track" Binding="{Binding Track, UpdateSourceTrigger=PropertyChanged}" Width="170" />
+                    <DataGridTextColumn Header="Event" Binding="{Binding EventName, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                    <DataGridTextColumn Header="Laps" Binding="{Binding Laps, TargetNullValue=''}" Width="64" />
+                    <DataGridTextColumn Header="Phase" Binding="{Binding Phase}" IsReadOnly="True" Width="140" />
+                    <DataGridTextColumn Header="Status" Binding="{Binding State}" IsReadOnly="True" Width="150" />
+                    <DataGridTextColumn Header="Winner" Binding="{Binding Winner}" IsReadOnly="True" Width="170" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

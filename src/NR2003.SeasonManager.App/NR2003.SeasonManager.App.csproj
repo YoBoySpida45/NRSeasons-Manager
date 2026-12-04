@@ -1,11 +1,54 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <RootNamespace>NR2003.SeasonManager.App</RootNamespace>
+    <AssemblyName>NR2003SeasonManager</AssemblyName>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>NR2003 Season Manager</Product>
+    <Description>Offline championship manager for NASCAR Racing 2003 Season results.</Description>
+    <Copyright>NR2003 Season Manager contributors</Copyright>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Direct [ObservableProperty] field writes are intentional where change handlers must not re-run. -->
+    <NoWarn>$(NoWarn);MVVMTK0034</NoWarn>
   </PropertyGroup>
+
+  <!-- Release publishing: one self-contained exe for win-x64 (native SQLite/Skia libraries are embedded and
+       extracted on first run). SeriesLogos/ and Assets/NumberLogos/ ship as folders beside the exe. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <PublishReadyToRun>false</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NR2003.SeasonManager.Core\NR2003.SeasonManager.Core.csproj" />
+    <ProjectReference Include="..\NR2003.SeasonManager.Infrastructure\NR2003.SeasonManager.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Series logos: compiled into the exe as WPF resources AND shipped as loose PNGs (with licence manifest) beside the exe. -->
+    <Resource Include="..\..\assets\SeriesLogos\*.png;..\..\assets\SeriesLogos\manifest.json" Link="SeriesLogos\%(Filename)%(Extension)" />
+    <Content Include="..\..\assets\SeriesLogos\**\*" Link="SeriesLogos\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Resource Include="Assets\AppIcon.ico" />
+    <Resource Include="Assets\AppLogo.png" />
+  </ItemGroup>
+
+  <!-- Debug symbols (including a ~100 MB native pdb from the SkiaSharp package) are not shipped. -->
+  <Target Name="RemovePublishedSymbols" AfterTargets="Publish">
+    <ItemGroup><_PublishedPdb Include="$(PublishDir)*.pdb" /></ItemGroup>
+    <Delete Files="@(_PublishedPdb)" />
+  </Target>
 
 </Project>

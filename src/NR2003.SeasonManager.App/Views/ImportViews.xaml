@@ -1,0 +1,301 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:NR2003.SeasonManager.App.ViewModels">
+
+    <Style x:Key="StepPanel" TargetType="FrameworkElement">
+        <Setter Property="Visibility" Value="Collapsed" />
+    </Style>
+
+    <DataTemplate DataType="{x:Type vm:ImportViewModel}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <ItemsControl ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource StepChip}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <TextBlock Text="{Binding StepTitle}" Style="{StaticResource H2}" Margin="0,10,0,0" />
+            </StackPanel>
+            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Separator}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="Start over" Style="{StaticResource Ghost}" Command="{Binding RestartCommand}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Back" Command="{Binding BackCommand}" IsEnabled="{Binding CanGoBack}" />
+                        <Button Content="Next" Style="{StaticResource Primary}" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Grid>
+                <!-- 1 race -->
+                <Border VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock Text="Which race are these results for?" Style="{StaticResource Caption}" />
+                        <ComboBox ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" Margin="0,6,0,12" Width="520" HorizontalAlignment="Left" AutomationProperties.Name="Race">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock>
+                                        <Run Text="{Binding RaceIndex, StringFormat=Race {0}:, Mode=OneWay}" FontWeight="SemiBold" />
+                                        <Run Text="{Binding EventName, Mode=OneWay}" />
+                                        <Run Text="{Binding Track, StringFormat=· {0}, Mode=OneWay}" Foreground="{StaticResource TextSecondary}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Style="{StaticResource Muted}" Text="The next race without results is pre-selected. Importing into a race that already has results creates a new revision (you will be asked to confirm); later standings are always recalculated." />
+                    </StackPanel>
+                </Border>
+
+                <!-- 2 file -->
+                <Grid>
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="1"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="NR2003 HTML export" Style="{StaticResource H2}" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Browse…" Style="{StaticResource Primary}" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
+                                    <TextBox Text="{Binding FilePath, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Selected file" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" Text="In NR2003, open the race results and export them as HTML (the file is usually in your NR2003 exports folder). The original file is never modified; an exact copy is stored with the season." />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Try a SYNTHETIC sample" Style="{StaticResource H2}" />
+                                <TextBlock Style="{StaticResource Caption}" Text="Generated test files that imitate the NR2003 layout. Not real NR2003 output and not real race results." Margin="0,0,0,8" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Use sample" Command="{Binding UseSampleCommand}" Margin="8,0,0,0" />
+                                    <ComboBox ItemsSource="{Binding Samples}" SelectedItem="{Binding SelectedSample}" AutomationProperties.Name="Sample file" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top">
+                                <Button DockPanel.Dock="Right" Content="Rescan" Style="{StaticResource Ghost}" Command="{Binding ScanFolderCommand}" />
+                                <TextBlock Text="Files in this season's results folder" Style="{StaticResource H2}" />
+                            </DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="Set the folder in Settings or when creating the season. Newest first." Margin="0,0,0,6" />
+                            <ListBox ItemsSource="{Binding Detected}" ItemContainerStyle="{StaticResource CardListItem}" MaxHeight="380">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Use" Style="{StaticResource Ghost}"
+                                                    Command="{Binding DataContext.UseDetectedCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" />
+                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 3 parse check -->
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="2"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <Border DockPanel.Dock="Top">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Banner}">
+                                <Setter Property="Background" Value="{StaticResource RedSoft}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Red}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ParseOk}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource GreenSoft}" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource Green}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding ParseSummary}" TextWrapping="Wrap" />
+                    </Border>
+                    <TextBlock DockPanel.Dock="Top" Text="Tables found in the file" Style="{StaticResource H3}" Margin="0,4,0,6" />
+                    <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding Candidates}" MaxHeight="190" Margin="0,0,0,12">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Table" Binding="{Binding TableIndex}" Width="60" />
+                            <DataGridTextColumn Header="Looks like" Binding="{Binding Kind}" Width="110" />
+                            <DataGridTextColumn Header="Score" Binding="{Binding Score, StringFormat=0.0}" Width="70" />
+                            <DataGridTextColumn Header="Rows" Binding="{Binding Rows}" Width="60" />
+                            <DataGridTextColumn Header="Context" Binding="{Binding Context}" Width="160" />
+                            <DataGridTextColumn Header="Verdict" Binding="{Binding Verdict}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock DockPanel.Dock="Top" Text="Issues" Style="{StaticResource H3}" Margin="0,0,0,6" />
+                    <DataGrid ItemsSource="{Binding Issues}">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="Error" Binding="{Binding IsError, Mode=OneWay}" Width="60" />
+                            <DataGridTextColumn Header="Row" Binding="{Binding Row}" Width="60" />
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" ElementStyle="{StaticResource CellWrap}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+
+                <!-- 4 drivers -->
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="3"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="New drivers' championship eligibility:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox ItemsSource="{Binding EligibilityChoices}" SelectedItem="{Binding NewDriverEligibility}" Width="160" AutomationProperties.Name="New driver eligibility" />
+                        <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="640"
+                                   Text="Names are matched to the roster, saved aliases and the historical catalog. Weak matches are never merged automatically: choose the right driver in the Mapping column." />
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding DriverRows}" IsReadOnly="False" RowHeight="36">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Pos" Binding="{Binding Pos}" IsReadOnly="True" Width="48" />
+                            <DataGridTextColumn Header="#" Binding="{Binding Car}" IsReadOnly="True" Width="52" />
+                            <DataGridTextColumn Header="Name in export" Binding="{Binding RawName}" IsReadOnly="True" Width="190" />
+                            <DataGridTemplateColumn Header="Mapping" Width="330">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, UpdateSourceTrigger=PropertyChanged}" MinHeight="28" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Match" Binding="{Binding MatchKind}" IsReadOnly="True" Width="90" />
+                            <DataGridTextColumn Header="Conf." Binding="{Binding Confidence, StringFormat=P0}" IsReadOnly="True" Width="60" />
+                            <DataGridTextColumn Header="Notes" Binding="{Binding Reason}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource CellWrap}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+
+                <!-- 5 bonus data -->
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="4"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}">
+                        <TextBlock Text="{Binding BonusHelp}" TextWrapping="Wrap" />
+                    </Border>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8" Visibility="{Binding NeedsBonusData, Converter={StaticResource Vis}}">
+                        <CheckBox Content="Stage results known" IsChecked="{Binding StagesKnown}" Margin="0,0,20,0" />
+                        <CheckBox Content="Fastest lap known" IsChecked="{Binding FastestLapKnown}" />
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding DriverRows}" IsReadOnly="False" Visibility="{Binding NeedsBonusData, Converter={StaticResource Vis}}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Pos" Binding="{Binding Pos}" IsReadOnly="True" Width="48" />
+                            <DataGridTextColumn Header="#" Binding="{Binding Car}" IsReadOnly="True" Width="52" />
+                            <DataGridTextColumn Header="Driver" Binding="{Binding RawName}" IsReadOnly="True" Width="200" />
+                            <DataGridTextColumn Header="Laps" Binding="{Binding Laps}" IsReadOnly="True" Width="60" />
+                            <DataGridTextColumn Header="Led" Binding="{Binding Led}" IsReadOnly="True" Width="60" />
+                            <DataGridTextColumn Header="Stage 1 pos" Binding="{Binding Stage1, TargetNullValue=''}" Width="100" />
+                            <DataGridTextColumn Header="Stage 2 pos" Binding="{Binding Stage2, TargetNullValue=''}" Width="100" />
+                            <DataGridCheckBoxColumn Header="Fastest lap" Binding="{Binding FastestLap, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+                            <DataGridCheckBoxColumn Header="DQ" Binding="{Binding Disqualified, UpdateSourceTrigger=PropertyChanged}" Width="60" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+
+                <!-- 6 duplicates -->
+                <Border VerticalAlignment="Top" MaxWidth="820" HorizontalAlignment="Left">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="5"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock Text="{Binding DuplicateText}" TextWrapping="Wrap" FontSize="14" />
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding HasDuplicate, Converter={StaticResource Vis}}">
+                            <CheckBox Content="Replace the race's current results with a NEW REVISION from this file" IsChecked="{Binding ModeReplace}" />
+                            <CheckBox Content="Move this file from the other race to this race (explicit reassignment)" IsChecked="{Binding ModeReassign}" />
+                        </StackPanel>
+                        <TextBlock Text="Reason (stored in the audit log)" Style="{StaticResource Caption}" Margin="0,14,0,4" />
+                        <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Import reason" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 7 points preview -->
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="6"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Commit import" Command="{Binding CommitCommand}" Padding="22,9" FontSize="14" />
+                        <ItemsControl ItemsSource="{Binding PreviewWarnings}" MaxHeight="96">
+                            <ItemsControl.Template>
+                                <ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter /></ScrollViewer></ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" Foreground="{StaticResource Amber}" TextWrapping="Wrap" FontSize="12" /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DockPanel>
+                    <DataGrid ItemsSource="{Binding PreviewRows}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Pos" Binding="{Binding Pos}" Width="48" />
+                            <DataGridTextColumn Header="#" Binding="{Binding Car}" Width="52" />
+                            <DataGridTextColumn Header="Driver" Binding="{Binding Driver}" Width="200" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100" />
+                            <DataGridTextColumn Header="Led" Binding="{Binding Led}" Width="56" />
+                            <DataGridTextColumn Header="Bonus" Binding="{Binding Bonus}" Width="64" />
+                            <DataGridTextColumn Header="Points" Binding="{Binding Total}" Width="70" ElementStyle="{StaticResource CellRight}" />
+                            <DataGridTextColumn Header="Breakdown" Binding="{Binding Breakdown}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+
+                <!-- 8 done -->
+                <Border VerticalAlignment="Top" MaxWidth="820" HorizontalAlignment="Left">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding Step}" Value="7"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" Foreground="{StaticResource Green}" FontSize="22" Margin="0,0,10,0" />
+                            <TextBlock Text="Import complete" Style="{StaticResource H2}" Margin="0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding DoneText}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Messages}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Style="{StaticResource Primary}" Content="Import another race" Command="{Binding RestartCommand}" />
+                            <Button Content="Open Race Center" Command="{Binding GoRaceCenterCommand}" />
+                            <Button Content="Standings" Command="{Binding GoStandingsCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

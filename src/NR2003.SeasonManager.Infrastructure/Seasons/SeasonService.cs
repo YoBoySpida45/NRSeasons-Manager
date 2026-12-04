@@ -363,6 +363,17 @@ public sealed class SeasonService
         return id;
     }
 
+    /// <summary>Stores a user-defined alias so future imports match this spelling to the driver automatically.</summary>
+    public void AddAlias(Guid driverId, string alias)
+    {
+        if (string.IsNullOrWhiteSpace(alias)) throw new ArgumentException("Alias is empty.");
+        using var c = _db.Open();
+        using var tx = c.BeginTransaction();
+        AddAlias(c, tx, driverId, alias.Trim(), "user");
+        Audit(c, tx, null, "Roster", "driver_alias", driverId.ToString(), null, alias.Trim(), "Alias added by user.");
+        tx.Commit();
+    }
+
     internal static void AddAlias(SqliteConnection c, SqliteTransaction? tx, Guid driverId, string alias, string source)
     {
         var n = DriverNames.Normalize(alias);
