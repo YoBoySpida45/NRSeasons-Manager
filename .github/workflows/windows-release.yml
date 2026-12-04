@@ -1,0 +1,132 @@
+name: windows-release
+
+# Builds, tests and publishes the Windows exe on a real Windows runner, launches it in self-test mode
+# (which opens every screen against synthetic demo seasons), captures screenshots, and uploads the
+# exe/zip/screenshots as artifacts. Commits whose message contains [release], tags v*, or a manual
+# run with release=true also attach the build to a GitHub Release (a durable backup of the binaries).
+
+on:
+  push:
+    branches: [ main, master, 'claude/**' ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Create a GitHub Release with the built files
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore NR2003SeasonManager.slnx
+
+      - name: Build (Release, warnings shown)
+        run: dotnet build NR2003SeasonManager.slnx -c Release --no-restore
+
+      - name: Build, test, publish, self-test, screenshots
+        shell: pwsh
+        run: ./build-release.ps1 -Screenshots
+
+      - name: Verify exe
+        shell: pwsh
+        run: |
+          $exe = Get-Item dist/win-x64/NR2003SeasonManager.exe
+          if ($exe.Length -lt 20MB) { throw "Exe unexpectedly small: $($exe.Length) bytes" }
+          if ($exe.Length -gt 250MB) { throw "Exe unexpectedly large: $($exe.Length) bytes" }
+          Get-Content dist/win-x64/SHA256SUMS.txt
+          Get-Content dist/release-info.json
+          "### NR2003 Season Manager build" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Get-Content dist/release-info.json >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload exe + zip
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NR2003SeasonManager-win-x64
+          path: |
+            dist/NR2003SeasonManager-win-x64.zip
+            dist/NR2003SeasonManager-win-x64.zip.sha256
+            dist/release-info.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload screenshots + self-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-and-selftest
+          path: |
+            dist/screenshots/**
+            dist/selftest-*.json
+            dist/test-results/**
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Collect app logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/logs | Out-Null
+          $roots = @("$env:LOCALAPPDATA/NR2003SeasonManager", "$env:TEMP")
+          foreach ($r in $roots) {
+            Get-ChildItem $r -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match 'NR2003' } |
+              ForEach-Object { Copy-Item $_.FullName (Join-Path dist/logs ($_.Directory.Name + '-' + $_.Name)) }
+          }
+          # crashes before the app's own log exists (e.g. XAML parse errors) land in the Windows event log
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 6 -ErrorAction SilentlyContinue |
+            Format-List TimeCreated, ProviderName, Message | Out-String -Width 400 | Tee-Object dist/logs/eventlog.txt
+
+      - name: Upload app logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs
+          path: dist/logs/**
+          if-no-files-found: ignore
+
+      - name: GitHub Release (backup of the binaries)
+        if: success() && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || inputs.release)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $info = Get-Content dist/release-info.json | ConvertFrom-Json
+          if ('${{ github.ref }}'.StartsWith('refs/tags/')) { $tag = '${{ github.ref_name }}' } else { $tag = "v$($info.version)-build.${{ github.run_number }}" }
+          $notes = @"
+          NR2003 Season Manager $($info.version) for Windows 10/11 x64 (self-contained; no .NET install needed).
+
+          * Download **NR2003SeasonManager-win-x64.zip**, extract it anywhere, run **NR2003SeasonManager.exe**.
+          * Exe SHA-256: ``$($info.sha256)`` ($($info.exeMegabytes) MB)
+          * Launch self-test on the Windows build runner: $($info.selfTest)
+          * Commit: $($info.commit)
+
+          See README.md inside the zip for installation and usage. Demo seasons use SYNTHETIC results.
+          "@
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+          Compress-Archive -Path dist/screenshots/* -DestinationPath dist/screenshots.zip -Force
+          gh release create $tag dist/NR2003SeasonManager-win-x64.zip dist/NR2003SeasonManager-win-x64.zip.sha256 dist/win-x64/NR2003SeasonManager.exe dist/screenshots.zip `
+            --target '${{ github.sha }}' --title "NR2003 Season Manager $tag" --notes-file release-notes.md --prerelease
