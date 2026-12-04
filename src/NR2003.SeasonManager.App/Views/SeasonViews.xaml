@@ -171,7 +171,7 @@
                                     </StackPanel>
                                     <TextBlock Text="{Binding Badge}" Style="{StaticResource Caption}" Foreground="{StaticResource Accent}" />
                                     <TextBlock Text="{Binding Rules}" Style="{StaticResource Caption}" />
-                                    <ProgressBar Value="{Binding Percent}" Maximum="100" Margin="0,6,0,0" Width="260" HorizontalAlignment="Left" />
+                                    <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Margin="0,6,0,0" Width="260" HorizontalAlignment="Left" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
                                     <TextBlock Text="{Binding Progress}" HorizontalAlignment="Right" />

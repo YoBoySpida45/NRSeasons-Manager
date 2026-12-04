@@ -68,4 +68,13 @@ public sealed class XamlResourceTests
         var problems = Xaml().SelectMany(x => Regex.Matches(x.Text, @"<(\w+)[^>]*\sStyle=""[^""]*""[^>]*>\s*<\1\.Style>").Select(m => $"{x.File}: {m.Groups[1].Value}")).ToList();
         Assert.Empty(problems);
     }
+
+    [Fact]
+    public void DisplayOnlyBindingsOnTwoWayDefaultPropertiesAreOneWay()
+    {
+        // ProgressBar.Value and Run.Text bind TwoWay by default; against a get-only VM property that throws at runtime.
+        var problems = Xaml().SelectMany(x => Regex.Matches(x.Text, @"<(ProgressBar|Run)\b[^>]*(?:Value|Text)=""\{Binding [^}]*\}""[^>]*>")
+                .Where(m => !m.Value.Contains("Mode=OneWay")).Select(m => $"{x.File}: {m.Value}")).ToList();
+        Assert.Empty(problems);
+    }
 }
