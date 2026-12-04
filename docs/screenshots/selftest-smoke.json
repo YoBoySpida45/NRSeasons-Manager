@@ -1,7 +1,10 @@
 {
   "ok": true,
   "mode": "smoke",
-  "utc": "2026-12-04T23:09:41.3188473Z",
+  "utc": "2026-12-04T23:14:43.9223841Z",
+  "bindingTraceMessages": 1,
+  "bindingPathErrors": 0,
+  "bindingCanarySeen": true,
   "failures": [],
   "screenshots": [],
   "seasons": [

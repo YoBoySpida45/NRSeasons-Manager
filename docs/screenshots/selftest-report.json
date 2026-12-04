@@ -1,7 +1,10 @@
 {
   "ok": true,
   "mode": "screenshots",
-  "utc": "2026-12-04T23:09:56.9897412Z",
+  "utc": "2026-12-04T23:15:09.1470972Z",
+  "bindingTraceMessages": 1,
+  "bindingPathErrors": 0,
+  "bindingCanarySeen": true,
   "failures": [],
   "screenshots": [
     "1366x768\\01-Dashboard.png",
