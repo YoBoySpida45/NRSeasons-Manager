@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -62,8 +63,7 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
             var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080), (1084, 660) }; // last = smallest window (MinWidth 1100)
             foreach (var (w, h) in sizes)
             {
-                var root = (FrameworkElement)window.Content;
-                if (screenshotDir is not null) await LayOutAt(root, w, h);
+                if (screenshotDir is not null) await LayOutAt(w, h);
                 var dir = screenshotDir is null ? null : Path.Combine(screenshotDir, $"{w}x{h}");
                 if (dir is not null) Directory.CreateDirectory(dir);
                 var n = 0;
@@ -148,36 +148,41 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
     }
 
     // Build agents typically have a 1024x768 desktop and Windows/WPF cap a window at the screen size, so the
-    // UI cannot be laid out at 1366x768 or 1920x1080 inside a normal window there. Instead the root is given the
-    // exact target size and a LayoutTransform scale that makes it fit; layout happens at the true size and the
-    // screenshot is rendered in the root's own (unscaled) coordinates, so the image is 1:1.
-    private async Task LayOutAt(FrameworkElement root, int w, int h)
+    // UI cannot be laid out at 1366x768 or 1920x1080 inside a normal window there. Instead the window's root
+    // element is moved into a Viewbox and given the exact target size: layout happens at the true size, the
+    // Viewbox shrinks it to fit on screen with a transform on its own internal visual (the root's transform
+    // stays identity), and the screenshot renders the root in its own coordinates, so the image is 1:1.
+    private FrameworkElement? _root;
+
+    private async Task LayOutAt(int w, int h)
     {
-        root.LayoutTransform = Transform.Identity;
-        root.Width = w;
-        root.Height = h;
+        if (_root is null)
+        {
+            _root = (FrameworkElement)window.Content;
+            window.Content = null;
+            await Settle(); // the old ContentPresenter releases the visual child on its next layout pass
+            window.Content = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _root };
+        }
+        _root.Width = w;
+        _root.Height = h;
         await Settle();
-        var host = VisualTreeHelper.GetParent(root) as FrameworkElement;
-        var availW = host?.ActualWidth > 0 ? host.ActualWidth : w;
-        var availH = host?.ActualHeight > 0 ? host.ActualHeight : h;
-        var scale = Math.Min(1.0, Math.Min(availW / w, availH / h));
-        root.LayoutTransform = scale < 1 ? new ScaleTransform(scale, scale) : Transform.Identity;
-        await Settle();
-        App.Log($"Self-test layout {w}x{h}: root {root.ActualWidth:0}x{root.ActualHeight:0}, scale {scale:0.###}, host {availW:0}x{availH:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
-        if (Math.Abs(root.ActualWidth - w) > 1 || Math.Abs(root.ActualHeight - h) > 1)
-            _failures.Add($"Could not lay the UI out at {w}x{h} (got {root.ActualWidth:0}x{root.ActualHeight:0})");
+        var onScreen = _root.TransformToAncestor(window).Transform(new Point(w, h));
+        App.Log($"Self-test layout {w}x{h}: root {_root.ActualWidth:0}x{_root.ActualHeight:0}, shown at {onScreen.X:0}x{onScreen.Y:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
+        if (Math.Abs(_root.ActualWidth - w) > 1 || Math.Abs(_root.ActualHeight - h) > 1)
+            _failures.Add($"Could not lay the UI out at {w}x{h} (got {_root.ActualWidth:0}x{_root.ActualHeight:0})");
     }
 
     private async Task Shot(string? dir, string name)
     {
         if (dir is null) return;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
-        var root = (FrameworkElement)window.Content;
+        var root = _root ?? (FrameworkElement)window.Content;
         window.UpdateLayout();
+        if (root.LayoutTransform is { } lt && !lt.Value.IsIdentity) _failures.Add($"{name}: root has a layout transform; screenshot would not be 1:1");
         var w = (int)Math.Round(root.ActualWidth);
         var h = (int)Math.Round(root.ActualHeight);
         if (w <= 0 || h <= 0) return;
-        // VisualBrush renders the root in its own coordinate space (its LayoutTransform is not applied).
+        // VisualBrush renders the root's subtree in the root's own coordinates (ancestor transforms are not applied).
         var brush = new VisualBrush(root) { Viewbox = new Rect(0, 0, w, h), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
