@@ -59,12 +59,19 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
 
             vm.Services.Demo.SeedStandardDemos();
             vm.Start();
-            var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080) };
+            LiftWindowSizeLimit();
+            var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080), (1084, 660) }; // last = smallest window (MinWidth 1100)
             foreach (var (w, h) in sizes)
             {
                 var root = (FrameworkElement)window.Content;
                 root.Width = w;
                 root.Height = h;
+                window.SizeToContent = SizeToContent.WidthAndHeight;
+                window.Left = 0; window.Top = 0;
+                await Settle();
+                App.Log($"Self-test layout {w}x{h}: window {window.ActualWidth:0}x{window.ActualHeight:0}, root {root.ActualWidth:0}x{root.ActualHeight:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
+                if (Math.Abs(root.ActualWidth - w) > 1 || Math.Abs(root.ActualHeight - h) > 1)
+                    _failures.Add($"Could not lay the window out at {w}x{h} (got {root.ActualWidth:0}x{root.ActualHeight:0})");
                 var dir = screenshotDir is null ? null : Path.Combine(screenshotDir, $"{w}x{h}");
                 if (dir is not null) Directory.CreateDirectory(dir);
                 var n = 0;
@@ -147,6 +154,30 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
         window.UpdateLayout();
         if (vm.CurrentPage is PageViewModel p && p.Error is { } e) _failures.Add($"{p.Title}: {e}");
     }
+
+    // Build agents often have a 1024x768 desktop; Windows caps a window at the screen size via WM_GETMINMAXINFO.
+    // Raising the cap lets the self-test lay the UI out at the real target resolutions.
+    private void LiftWindowSizeLimit()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+        {
+            const int WM_GETMINMAXINFO = 0x0024;
+            if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
+            var mmi = System.Runtime.InteropServices.Marshal.PtrToStructure<MinMaxInfo>(l);
+            mmi.MaxSize = new Pt { X = 8000, Y = 8000 };
+            mmi.MaxTrackSize = new Pt { X = 8000, Y = 8000 };
+            System.Runtime.InteropServices.Marshal.StructureToPtr(mmi, l, false);
+            handled = true;
+            return IntPtr.Zero;
+        });
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Pt { public int X; public int Y; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MinMaxInfo { public Pt Reserved; public Pt MaxSize; public Pt MaxPosition; public Pt MinTrackSize; public Pt MaxTrackSize; }
 
     private async Task Shot(string? dir, string name)
     {

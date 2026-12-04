@@ -141,6 +141,8 @@ public sealed partial class ChaseViewModel(MainViewModel main) : PageViewModel(m
             FormatText = $"{r.Rules.Name}: there is no postseason. The champion is the driver with the most points after all {r.Format.TotalRaces} races.";
             ChampionText = r.ChampionId is Guid c0 ? $"Champion: {NameOf(c0)}. {r.ChampionExplanation}" : "";
             foreach (var n in r.Rules.Explanation.Split('\n')) Notes.Add(n);
+            foreach (var row in r.Current.Rows.Take(10))
+                Field.Add(new StandingRowVm(row, Main.Participant(row.DriverId)?.DefaultCarNumber ?? "", Main.NumberArtPath(row.DriverId), "", false, false));
             return;
         }
         var ps = r.Rules.Postseason!;

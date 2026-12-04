@@ -19,7 +19,7 @@
 
         <!-- ================= top bar ================= -->
         <Border Grid.ColumnSpan="2" Background="{StaticResource Rail}" BorderBrush="{StaticResource Separator}" BorderThickness="0,0,0,1">
-            <DockPanel LastChildFill="False" Margin="10,0,16,0">
+            <DockPanel LastChildFill="True" Margin="10,0,16,0" ClipToBounds="True">
                 <Button DockPanel.Dock="Left" Style="{StaticResource Ghost}" Command="{Binding ToggleRailCommand}" ToolTip="Collapse or expand the navigation rail" AutomationProperties.Name="Toggle navigation" Margin="0,0,8,0">
                     <TextBlock Text="&#xE700;" Style="{StaticResource Icon}" Foreground="{StaticResource TextSecondary}" />
                 </Button>
@@ -28,7 +28,7 @@
                     <TextBlock Text="NR2003 Season Manager" FontWeight="SemiBold" FontSize="15" />
                     <TextBlock Text="Offline championship manager" FontSize="11" Foreground="{StaticResource TextSecondary}" />
                 </StackPanel>
-                <ComboBox DockPanel.Dock="Left" Width="300" VerticalAlignment="Center" ItemsSource="{Binding SeasonList}" SelectedItem="{Binding SelectedSeason}"
+                <ComboBox DockPanel.Dock="Left" Width="280" VerticalAlignment="Center" ItemsSource="{Binding SeasonList}" SelectedItem="{Binding SelectedSeason}"
                           AutomationProperties.Name="Current season" ToolTip="Switch season">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
@@ -45,10 +45,9 @@
                     <Border Style="{StaticResource Pill}" Background="{StaticResource GreenSoft}" BorderBrush="{StaticResource Green}" ToolTip="Rules snapshot for this season">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{StaticResource Green}" Margin="0,0,5,0" VerticalAlignment="Center" Visibility="{Binding RulesLocked, Converter={StaticResource Vis}}" />
-                            <TextBlock Text="{Binding RulesBadge}" FontSize="11" Foreground="{StaticResource Green}" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding RulesBadge}" FontSize="11" Foreground="{StaticResource Green}" MaxWidth="230" TextTrimming="CharacterEllipsis" ToolTip="{Binding RulesBadge}" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Pill}" Background="Transparent" BorderBrush="{StaticResource Separator}"><TextBlock Text="{Binding PhaseBadge}" FontSize="11" Foreground="{StaticResource TextSecondary}" /></Border>
                     <Border Style="{StaticResource Pill}" Background="{StaticResource AmberSoft}" BorderBrush="{StaticResource Amber}" Visibility="{Binding IsDemoSeason, Converter={StaticResource Vis}}"
                             ToolTip="Demo seasons contain SYNTHETIC results only">
                         <TextBlock Text="DEMO · SYNTHETIC DATA" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Amber}" />
@@ -123,7 +122,9 @@
         <Border Grid.Row="2" Grid.Column="1" BorderBrush="{StaticResource Separator}" BorderThickness="0,1,0,0" Background="{StaticResource Rail}">
             <DockPanel Margin="14,0">
                 <TextBlock DockPanel.Dock="Right" Text="Offline · all data stays on this PC" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Left" Text="{Binding PhaseBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,14,0"
+                           Visibility="{Binding HasSeason, Converter={StaticResource Vis}}" />
+                <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
     </Grid>

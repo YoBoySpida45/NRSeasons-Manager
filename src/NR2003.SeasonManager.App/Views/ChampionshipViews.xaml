@@ -149,6 +149,33 @@
                         <ColumnDefinition Width="14" />
                         <ColumnDefinition Width="2*" />
                     </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasPostseason, Converter={StaticResource VisNot}}">
+                        <StackPanel>
+                            <TextBlock Text="Title fight (top 10)" Style="{StaticResource H2}" />
+                            <ItemsControl ItemsSource="{Binding Field}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="56" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="80" />
+                                                <ColumnDefinition Width="70" />
+                                                <ColumnDefinition Width="60" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Rank}" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+                                            <Image Grid.Column="1" Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="26" HorizontalAlignment="Left" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Driver}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Points, StringFormat=N0}" VerticalAlignment="Center" HorizontalAlignment="Right" FontFamily="{StaticResource NumberFont}" />
+                                            <TextBlock Grid.Column="4" Text="{Binding Row.GapToLeader, Converter={StaticResource Gap}}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{StaticResource TextSecondary}" />
+                                            <TextBlock Grid.Column="5" Text="{Binding Row.Wins, StringFormat={}{0} W}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{StaticResource TextSecondary}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource Card}" Visibility="{Binding HasPostseason, Converter={StaticResource Vis}}">
                         <StackPanel>
                             <TextBlock Text="Seeding" Style="{StaticResource H2}" />
