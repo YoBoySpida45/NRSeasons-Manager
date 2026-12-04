@@ -1,11 +1,15 @@
 {
-  "ok": true,
+  "ok": false,
   "mode": "screenshots",
-  "utc": "2026-12-04T23:19:55.3145432Z",
+  "utc": "2026-12-04T23:24:11.0029325Z",
   "bindingTraceMessages": 1,
   "bindingPathErrors": 0,
   "bindingCanarySeen": true,
-  "failures": [],
+  "failures": [
+    "Could not lay the UI out at 1366x768 (got 1084x749)",
+    "Could not lay the UI out at 1920x1080 (got 1084x749)",
+    "Could not lay the UI out at 1084x660 (got 1084x749)"
+  ],
   "screenshots": [
     "1366x768\\01-Dashboard.png",
     "1366x768\\02-Seasons.png",
