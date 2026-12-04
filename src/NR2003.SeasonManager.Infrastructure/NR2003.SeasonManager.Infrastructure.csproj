@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NR2003.SeasonManager.Infrastructure</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.11.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NR2003.SeasonManager.Core\NR2003.SeasonManager.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- SQL migrations and the offline driver/number catalog ship inside the assembly. -->
+    <EmbeddedResource Include="..\..\db\migrations\*.sql" LinkBase="Migrations" LogicalName="Migrations.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\data\catalog\driver_number_catalog.csv.gz" LogicalName="Catalog.driver_number_catalog.csv.gz" Condition="Exists('..\..\data\catalog\driver_number_catalog.csv.gz')" />
+    <EmbeddedResource Include="..\..\data\seed\nr2003_driver_number_seed.csv" LogicalName="Catalog.nr2003_driver_number_seed.csv" />
+    <EmbeddedResource Include="..\..\samples\html\demo\*.html" LogicalName="Samples.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

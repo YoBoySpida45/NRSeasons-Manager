@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NR2003.SeasonManager.App/NR2003.SeasonManager.App.csproj" />
+    <Project Path="src/NR2003.SeasonManager.Core/NR2003.SeasonManager.Core.csproj" />
+    <Project Path="src/NR2003.SeasonManager.DataTools/NR2003.SeasonManager.DataTools.csproj" />
+    <Project Path="src/NR2003.SeasonManager.Infrastructure/NR2003.SeasonManager.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NR2003.SeasonManager.Tests/NR2003.SeasonManager.Tests.csproj" />
+  </Folder>
+</Solution>
