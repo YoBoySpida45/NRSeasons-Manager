@@ -60,19 +60,10 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
             vm.Services.Demo.SeedStandardDemos();
             vm.Start();
             var sizes = screenshotDir is null ? new[] { (1366, 768) } : new[] { (1366, 768), (1920, 1080), (1084, 660) }; // last = smallest window (MinWidth 1100)
-            if (screenshotDir is not null) DetachForOffscreenLayout();
             foreach (var (w, h) in sizes)
             {
-                var root = _root ?? (FrameworkElement)window.Content;
-                if (_root is not null)
-                {
-                    root.Width = w;
-                    root.Height = h;
-                }
-                await Settle();
-                App.Log($"Self-test layout {w}x{h}: root {root.ActualWidth:0}x{root.ActualHeight:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
-                if (_root is not null && (Math.Abs(root.ActualWidth - w) > 1 || Math.Abs(root.ActualHeight - h) > 1))
-                    _failures.Add($"Could not lay the UI out at {w}x{h} (got {root.ActualWidth:0}x{root.ActualHeight:0})");
+                var root = (FrameworkElement)window.Content;
+                if (screenshotDir is not null) await LayOutAt(root, w, h);
                 var dir = screenshotDir is null ? null : Path.Combine(screenshotDir, $"{w}x{h}");
                 if (dir is not null) Directory.CreateDirectory(dir);
                 var n = 0;
@@ -152,58 +143,50 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
     {
         for (var i = 0; i < 3; i++)
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        if (_root is { } r)
-        {
-            r.Measure(new Size(r.Width, r.Height));
-            r.Arrange(new Rect(0, 0, r.Width, r.Height));
-            r.UpdateLayout();
-            for (var i = 0; i < 2; i++)
-                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            r.UpdateLayout();
-        }
-        else window.UpdateLayout();
+        window.UpdateLayout();
         if (vm.CurrentPage is PageViewModel p && p.Error is { } e) _failures.Add($"{p.Title}: {e}");
     }
 
-    // Screenshots are laid out off-screen: build agents often have a 1024x768 desktop and Windows/WPF cap a
-    // window at the screen size, so the window's own content cannot be laid out at 1366x768 or 1920x1080 there.
-    // The detached root keeps the window's inherited text settings and the view model, and is laid out manually.
-    private FrameworkElement? _root;
-
-    private void DetachForOffscreenLayout()
+    // Build agents typically have a 1024x768 desktop and Windows/WPF cap a window at the screen size, so the
+    // UI cannot be laid out at 1366x768 or 1920x1080 inside a normal window there. Instead the root is given the
+    // exact target size and a LayoutTransform scale that makes it fit; layout happens at the true size and the
+    // screenshot is rendered in the root's own (unscaled) coordinates, so the image is 1:1.
+    private async Task LayOutAt(FrameworkElement root, int w, int h)
     {
-        var root = (FrameworkElement)window.Content;
-        window.Content = new System.Windows.Controls.TextBlock { Text = "Rendering screenshots…", Margin = new Thickness(20) };
-        window.UpdateLayout(); // the window's ContentPresenter releases the old visual child during layout
-        if (VisualTreeHelper.GetParent(root) is { } parent)
-            _failures.Add($"Screenshot root is still attached to {parent.GetType().Name}; screenshots may be clipped to the screen size");
-        root.DataContext = vm;
-        System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
-        System.Windows.Documents.TextElement.SetFontSize(root, window.FontSize);
-        System.Windows.Documents.TextElement.SetForeground(root, window.Foreground);
-        TextOptions.SetTextFormattingMode(root, TextOptions.GetTextFormattingMode(window));
-        root.UseLayoutRounding = true;
-        root.SnapsToDevicePixels = true;
-        _root = root;
+        root.LayoutTransform = Transform.Identity;
+        root.Width = w;
+        root.Height = h;
+        await Settle();
+        var host = VisualTreeHelper.GetParent(root) as FrameworkElement;
+        var availW = host?.ActualWidth > 0 ? host.ActualWidth : w;
+        var availH = host?.ActualHeight > 0 ? host.ActualHeight : h;
+        var scale = Math.Min(1.0, Math.Min(availW / w, availH / h));
+        root.LayoutTransform = scale < 1 ? new ScaleTransform(scale, scale) : Transform.Identity;
+        await Settle();
+        App.Log($"Self-test layout {w}x{h}: root {root.ActualWidth:0}x{root.ActualHeight:0}, scale {scale:0.###}, host {availW:0}x{availH:0}, screen {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}");
+        if (Math.Abs(root.ActualWidth - w) > 1 || Math.Abs(root.ActualHeight - h) > 1)
+            _failures.Add($"Could not lay the UI out at {w}x{h} (got {root.ActualWidth:0}x{root.ActualHeight:0})");
     }
 
     private async Task Shot(string? dir, string name)
     {
         if (dir is null) return;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
-        var root = _root ?? (FrameworkElement)window.Content;
-        // Lay the root out at exactly the target size (the build machine's screen may be smaller than the
-        // window, and Windows clamps window size to the screen), then render it 1:1.
-        var w = (int)root.Width;
-        var h = (int)root.Height;
-        root.Measure(new Size(w, h));
-        root.Arrange(new Rect(0, 0, w, h));
-        root.UpdateLayout();
+        var root = (FrameworkElement)window.Content;
+        window.UpdateLayout();
+        var w = (int)Math.Round(root.ActualWidth);
+        var h = (int)Math.Round(root.ActualHeight);
+        if (w <= 0 || h <= 0) return;
+        // VisualBrush renders the root in its own coordinate space (its LayoutTransform is not applied).
+        var brush = new VisualBrush(root) { Viewbox = new Rect(0, 0, w, h), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)Application.Current.FindResource("Bg"), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(brush, null, new Rect(0, 0, w, h));
+        }
         var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
-        var bg = new DrawingVisual();
-        using (var dc = bg.RenderOpen()) dc.DrawRectangle((Brush)Application.Current.FindResource("Bg"), null, new Rect(0, 0, w, h));
-        rtb.Render(bg);
-        rtb.Render(root);
+        rtb.Render(dv);
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(rtb));
         var path = Path.Combine(dir, name + ".png");
