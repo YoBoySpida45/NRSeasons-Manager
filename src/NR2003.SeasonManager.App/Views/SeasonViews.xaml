@@ -60,7 +60,7 @@
                         <StackPanel>
                             <TextBlock Text="SEASON PROGRESS" Style="{StaticResource H3}" />
                             <TextBlock Text="{Binding RacesText}" Style="{StaticResource BigNumber}" FontSize="22" Margin="0,6,0,8" />
-                            <ProgressBar Value="{Binding Progress}" Maximum="100" />
+                            <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" />
                             <TextBlock Text="{Binding PhaseText}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
