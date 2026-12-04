@@ -16,7 +16,7 @@
 
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}" />
     <SolidColorBrush x:Key="Rail" Color="{StaticResource RailColor}" />
-    <SolidColorBrush x:Key="Card" Color="{StaticResource CardColor}" />
+    <SolidColorBrush x:Key="CardBg" Color="{StaticResource CardColor}" />
     <SolidColorBrush x:Key="Hover" Color="{StaticResource HoverColor}" />
     <SolidColorBrush x:Key="Separator" Color="{StaticResource SeparatorColor}" />
     <SolidColorBrush x:Key="Text" Color="{StaticResource TextColor}" />

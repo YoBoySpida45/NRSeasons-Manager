@@ -46,7 +46,7 @@
 
     <!-- ===================================================== containers -->
     <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource Card}" />
+        <Setter Property="Background" Value="{StaticResource CardBg}" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="Margin" Value="0,0,0,14" />
@@ -145,7 +145,7 @@
                             <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="bg" Property="Background" Value="{StaticResource Card}" />
+                            <Setter TargetName="bg" Property="Background" Value="{StaticResource CardBg}" />
                             <Setter TargetName="bar" Property="Visibility" Value="Visible" />
                             <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
@@ -251,7 +251,7 @@
                                           Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" />
                         <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                            <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Separator}" BorderThickness="1" CornerRadius="6" Margin="0,2,0,0"
+                            <Border Background="{StaticResource CardBg}" BorderBrush="{StaticResource Separator}" BorderThickness="1" CornerRadius="6" Margin="0,2,0,0"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <ScrollViewer SnapsToDevicePixels="True">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
@@ -394,7 +394,7 @@
 
     <!-- ===================================================== misc -->
     <Style TargetType="ToolTip">
-        <Setter Property="Background" Value="{StaticResource Card}" />
+        <Setter Property="Background" Value="{StaticResource CardBg}" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         <Setter Property="Padding" Value="10,6" />
@@ -421,7 +421,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Card}" />
+                            <Setter TargetName="b" Property="Background" Value="{StaticResource CardBg}" />
                             <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">

@@ -203,7 +203,7 @@
 
     <!-- ============================================================ wizard step header (shared) -->
     <DataTemplate x:Key="StepChip">
-        <Border CornerRadius="12" Padding="10,4" Margin="0,0,6,0" Background="{StaticResource Card}" BorderBrush="{StaticResource Separator}" BorderThickness="1">
+        <Border CornerRadius="12" Padding="10,4" Margin="0,0,6,0" Background="{StaticResource CardBg}" BorderBrush="{StaticResource Separator}" BorderThickness="1">
             <TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource TextSecondary}" />
         </Border>
     </DataTemplate>

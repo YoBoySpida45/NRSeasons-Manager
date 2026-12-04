@@ -85,6 +85,30 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+      - name: Commit screenshots and self-test report to the branch
+        if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && hashFiles('dist/screenshots/**/*.png') != ''
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dest = 'docs/screenshots'
+          if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item dist/screenshots/* $dest -Recurse
+          if (Test-Path dist/selftest-smoke.json) { Copy-Item dist/selftest-smoke.json $dest }
+          if (Test-Path dist/release-info.json) { Copy-Item dist/release-info.json $dest }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add $dest
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'No screenshot changes'; exit 0 }
+          git commit -m "CI: screenshots and self-test report for ${{ github.sha }} [skip ci]"
+          for ($i = 0; $i -lt 3; $i++) {
+            git pull --rebase origin '${{ github.ref_name }}'
+            git push origin 'HEAD:${{ github.ref_name }}'
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 5
+          }
+
       - name: Collect app logs on failure
         if: failure()
         shell: pwsh
