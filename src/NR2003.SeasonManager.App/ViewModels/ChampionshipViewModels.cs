@@ -167,6 +167,8 @@ public sealed partial class ChaseViewModel(MainViewModel main) : PageViewModel(m
             }
             foreach (var n in chase.Notes) Notes.Add(n);
         }
+        if (Notes.Count == 0)
+            foreach (var n in r.Rules.Explanation.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Notes.Add(n);
         foreach (var row in r.Current.Rows.Where(x => x.IsChaseDriver || x.ChaseStatus is ChaseStatus.ProjectedIn or ChaseStatus.ProjectedOut).Take(30))
             Field.Add(new StandingRowVm(row, Main.Participant(row.DriverId)?.DefaultCarNumber ?? "", Main.NumberArtPath(row.DriverId), "", false, false));
     }

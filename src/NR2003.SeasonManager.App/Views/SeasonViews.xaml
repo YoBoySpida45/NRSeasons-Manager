@@ -10,14 +10,15 @@
                 <ColumnDefinition Width="30" />
                 <ColumnDefinition Width="56" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="64" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="{Binding Rank}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
             <Image Grid.Column="1" Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="26" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
-            <TextBlock Grid.Column="2" Text="{Binding Driver}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="3" Text="{Binding ChaseText}" FontSize="11" Foreground="{Binding Row.ChaseStatus, Converter={StaticResource ChaseBrush}}" VerticalAlignment="Center" Margin="6,0" />
-            <TextBlock Grid.Column="4" Text="{Binding Points, StringFormat=N0}" FontFamily="{StaticResource NumberFont}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" ToolTip="{Binding ChaseText}">
+                <TextBlock Text="{Binding Driver}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ChaseText}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{Binding Row.ChaseStatus, Converter={StaticResource ChaseBrush}}" />
+            </StackPanel>
+            <TextBlock Grid.Column="3" Text="{Binding Points, StringFormat=N0}" FontFamily="{StaticResource NumberFont}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
         </Grid>
     </DataTemplate>
 

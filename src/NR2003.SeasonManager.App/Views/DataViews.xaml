@@ -437,8 +437,8 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                             <TextBlock FontWeight="SemiBold" FontSize="12">
-                                                <Run Text="{Binding Series, Mode=OneWay, TargetNullValue=NASCAR}" />
-                                                <Run Text="{Binding FromYear, Mode=OneWay}" Foreground="{StaticResource TextSecondary}" /><Run Text="–" Foreground="{StaticResource TextSecondary}" /><Run Text="{Binding ToYear, Mode=OneWay}" Foreground="{StaticResource TextSecondary}" />
+                                                <Run Text="{Binding SeriesText, Mode=OneWay}" />
+                                                <Run Text="{Binding YearsText, Mode=OneWay}" Foreground="{StaticResource TextSecondary}" />
                                             </TextBlock>
                                             <TextBlock Text="{Binding License}" FontSize="11" Foreground="{StaticResource Accent}" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding SourceTitle}" FontSize="10" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" />

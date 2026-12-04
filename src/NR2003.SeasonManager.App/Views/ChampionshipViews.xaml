@@ -240,7 +240,7 @@
                 <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" RowHeight="38">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Pos" Binding="{Binding Pos}" Width="44" ElementStyle="{StaticResource CellCenter}" />
-                        <DataGridTemplateColumn Header="Driver" Width="240" SortMemberPath="Driver">
+                        <DataGridTemplateColumn Header="Driver" Width="200" SortMemberPath="Driver">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -253,12 +253,12 @@
                         <DataGridTextColumn Header="#" Binding="{Binding Car}" Width="44" />
                         <DataGridTextColumn Header="Laps" Binding="{Binding Laps}" Width="52" ElementStyle="{StaticResource CellRight}" />
                         <DataGridTextColumn Header="Led" Binding="{Binding Led}" Width="48" ElementStyle="{StaticResource CellRight}" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80" ElementStyle="{StaticResource CellWrap}" />
                         <DataGridTextColumn Header="Stage" Binding="{Binding Stage}" Width="52" ElementStyle="{StaticResource CellCenter}" />
                         <DataGridTextColumn Header="Bonus" Binding="{Binding Bonus}" Width="56" ElementStyle="{StaticResource CellCenter}" />
                         <DataGridTextColumn Header="Adj." Binding="{Binding Adjust}" Width="50" ElementStyle="{StaticResource CellCenter}" />
                         <DataGridTextColumn Header="Pts" Binding="{Binding Total}" Width="50" ElementStyle="{StaticResource CellRight}" />
-                        <DataGridTemplateColumn Header="Breakdown / notes" Width="*">
+                        <DataGridTemplateColumn Header="Breakdown / notes" Width="*" MinWidth="140">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Breakdown}" ToolTip="{Binding Notes}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -300,10 +300,10 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel>
-                                            <TextBlock>
-                                                <Run Text="{Binding RevisionNumber, StringFormat=Rev {0}, Mode=OneWay}" FontWeight="SemiBold" />
-                                                <Run Text="{Binding IsActive, StringFormat=· active: {0}, Mode=OneWay}" Foreground="{StaticResource TextSecondary}" />
-                                            </TextBlock>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding RevisionNumber, StringFormat=Rev {0}}" FontWeight="SemiBold" />
+                                                <TextBlock Text="ACTIVE" Margin="8,0,0,0" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource Accent}" Visibility="{Binding IsActive, Converter={StaticResource Vis}}" />
+                                            </StackPanel>
                                             <TextBlock Text="{Binding Reason}" FontSize="11" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
@@ -378,7 +378,7 @@
                                     <DataTemplate>
                                         <StackPanel Margin="0,0,8,10">
                                             <TextBlock Text="{Binding Key}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" FontFamily="{StaticResource NumberFont}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" FontSize="17" FontWeight="SemiBold" FontFamily="{StaticResource NumberFont}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

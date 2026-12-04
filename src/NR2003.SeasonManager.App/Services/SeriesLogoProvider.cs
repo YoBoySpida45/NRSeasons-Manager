@@ -6,7 +6,11 @@ using NR2003.SeasonManager.Core.Domain;
 
 namespace NR2003.SeasonManager.App.Services;
 
-public sealed record SeriesLogoInfo(string File, string? Series, int? FromYear, int? ToYear, string SourceTitle, string SourcePage, string License, string Author, bool FairUse, string Note, bool LightBackground = false);
+public sealed record SeriesLogoInfo(string File, string? Series, int? FromYear, int? ToYear, string SourceTitle, string SourcePage, string License, string Author, bool FairUse, string Note, bool LightBackground = false)
+{
+    public string SeriesText => Series switch { "cup" => "Cup Series", "nxs" => "Xfinity / NXS", "truck" => "Truck Series", null or "" => "NASCAR", var x => x };
+    public string YearsText => FromYear is int f && ToYear is int t ? (f == t ? $"{f}" : $"{f}–{t}") : "brand mark";
+}
 
 /// <summary>
 /// Series logos ship twice: as loose PNGs + manifest.json in SeriesLogos/ beside the exe (replaceable by the
