@@ -173,7 +173,10 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
     private void DetachForOffscreenLayout()
     {
         var root = (FrameworkElement)window.Content;
-        window.Content = null;
+        window.Content = new System.Windows.Controls.TextBlock { Text = "Rendering screenshots…", Margin = new Thickness(20) };
+        window.UpdateLayout(); // the window's ContentPresenter releases the old visual child during layout
+        if (VisualTreeHelper.GetParent(root) is { } parent)
+            _failures.Add($"Screenshot root is still attached to {parent.GetType().Name}; screenshots may be clipped to the screen size");
         root.DataContext = vm;
         System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         System.Windows.Documents.TextElement.SetFontSize(root, window.FontSize);

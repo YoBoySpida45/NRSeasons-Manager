@@ -6,7 +6,7 @@ using NR2003.SeasonManager.Core.Domain;
 
 namespace NR2003.SeasonManager.App.Services;
 
-public sealed record SeriesLogoInfo(string File, string? Series, int? FromYear, int? ToYear, string SourceTitle, string SourcePage, string License, string Author, bool FairUse, string Note);
+public sealed record SeriesLogoInfo(string File, string? Series, int? FromYear, int? ToYear, string SourceTitle, string SourcePage, string License, string Author, bool FairUse, string Note, bool LightBackground = false);
 
 /// <summary>
 /// Series logos ship twice: as loose PNGs + manifest.json in SeriesLogos/ beside the exe (replaceable by the
@@ -34,7 +34,7 @@ public sealed class SeriesLogoProvider
                     int? Int(string n) => l.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
                     string Str(string n) => l.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
                     logos.Add(new SeriesLogoInfo(Str("file"), Str("series") is { Length: > 0 } s ? s : null, Int("fromYear"), Int("toYear"),
-                        Str("sourceTitle"), Str("sourcePage"), Str("license"), Str("author"), l.TryGetProperty("fairUse", out var f) && f.GetBoolean(), Str("note")));
+                        Str("sourceTitle"), Str("sourcePage"), Str("license"), Str("author"), l.TryGetProperty("fairUse", out var f) && f.GetBoolean(), Str("note"), Str("background") == "light"));
                 }
                 if (doc.RootElement.TryGetProperty("missing", out var m))
                     foreach (var x in m.EnumerateArray())

@@ -190,6 +190,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var w = new NewSeasonWizardViewModel(this);
         _pages["NewSeason"] = w;
+        _selectedNav = null; // the wizard is not a rail screen
+        OnPropertyChanged(nameof(SelectedNav));
         Open(w);
     }
 

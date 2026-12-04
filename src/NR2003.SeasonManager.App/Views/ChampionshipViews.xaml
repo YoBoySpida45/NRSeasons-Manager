@@ -357,65 +357,77 @@
                     <Border Style="{StaticResource Card}">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="230" />
+                                <ColumnDefinition Width="200" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="320" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <Border Background="{StaticResource Rail}" CornerRadius="10" Padding="8">
-                                    <Image Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="130" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Image Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="110" RenderOptions.BitmapScalingMode="HighQuality" />
                                 </Border>
-                                <TextBlock Text="{Binding ArtSource}" Style="{StaticResource Caption}" Margin="0,6,0,6" />
+                                <TextBlock Text="{Binding ArtSource}" Style="{StaticResource Caption}" Margin="0,6,0,6" TextWrapping="Wrap" />
                                 <WrapPanel>
                                     <Button Content="Use my artwork…" Command="{Binding InstallArtCommand}" Margin="0,0,6,6" />
                                     <Button Content="Revert" Style="{StaticResource Ghost}" Command="{Binding RemoveArtCommand}" />
                                 </WrapPanel>
                             </StackPanel>
-                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Stats}" Margin="18,0">
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Stats}" Margin="18,0,0,0">
                                 <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                    <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="0,0,0,10">
-                                            <TextBlock Text="{Binding Key}" Style="{StaticResource Caption}" />
-                                            <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" FontFamily="{StaticResource NumberFont}" />
+                                        <StackPanel Margin="0,0,8,10">
+                                            <TextBlock Text="{Binding Key}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" FontFamily="{StaticResource NumberFont}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="Name" Style="{StaticResource Caption}" />
-                                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Driver name" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="80" />
-                                        <ColumnDefinition Width="8" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="Car #" Style="{StaticResource Caption}" />
-                                        <TextBox Text="{Binding EditNumber, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Car number" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="Team" Style="{StaticResource Caption}" />
-                                        <TextBox Text="{Binding EditTeam, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Team" />
-                                    </StackPanel>
-                                </Grid>
-                                <TextBlock Text="Championship eligibility (series declaration)" Style="{StaticResource Caption}" />
-                                <ComboBox ItemsSource="{Binding EligibilityChoices}" SelectedItem="{Binding EditEligibility}" Margin="0,2,0,6" AutomationProperties.Name="Eligibility" />
-                                <CheckBox Content="Postseason-ineligible" IsChecked="{Binding EditChaseIneligible}" />
-                                <CheckBox Content="Attempt-all-races waiver" IsChecked="{Binding EditAttemptWaiver}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Driver details" Style="{StaticResource H2}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="2*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Name" Style="{StaticResource Caption}" />
+                                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Driver name" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Car #" Style="{StaticResource Caption}" />
+                                    <TextBox Text="{Binding EditNumber, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Car number" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="Team" Style="{StaticResource Caption}" />
+                                    <TextBox Text="{Binding EditTeam, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Team" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="6">
+                                    <TextBlock Text="Eligibility (series declaration)" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                    <ComboBox ItemsSource="{Binding EligibilityChoices}" SelectedItem="{Binding EditEligibility}" Margin="0,2,0,6" AutomationProperties.Name="Eligibility" />
+                                </StackPanel>
+                            </Grid>
+                            <WrapPanel>
+                                <CheckBox Content="Postseason-ineligible" IsChecked="{Binding EditChaseIneligible}" Margin="0,0,18,0" />
+                                <CheckBox Content="Attempt-all-races waiver" IsChecked="{Binding EditAttemptWaiver}" Margin="0,0,18,0" />
                                 <StackPanel Orientation="Horizontal" Visibility="{Binding ShowDashForCash, Converter={StaticResource Vis}}">
                                     <TextBlock Text="Dash 4 Cash wins" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBox Text="{Binding EditDashForCash}" Width="50" AutomationProperties.Name="Dash 4 Cash wins" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <Button Style="{StaticResource Primary}" Content="Save" Command="{Binding SaveCommand}" />
-                                    <Button Style="{StaticResource Ghost}" Content="Remove from season…" Command="{Binding RemoveDriverCommand}" />
-                                </StackPanel>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Style="{StaticResource Primary}" Content="Save" Command="{Binding SaveCommand}" />
+                                <Button Style="{StaticResource Ghost}" Content="Remove from season…" Command="{Binding RemoveDriverCommand}" />
                             </StackPanel>
-                        </Grid>
+                        </StackPanel>
                     </Border>
                     <Grid>
                         <Grid.ColumnDefinitions>

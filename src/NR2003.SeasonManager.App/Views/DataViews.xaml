@@ -422,7 +422,17 @@
                                             <ColumnDefinition Width="120" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Background="{StaticResource Rail}" CornerRadius="6" Padding="6" Height="56">
+                                        <Border CornerRadius="6" Padding="6" Height="56">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{StaticResource Rail}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding LightBackground}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource Text}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
                                             <Image Source="{Binding File, Converter={StaticResource LogoImg}}" RenderOptions.BitmapScalingMode="HighQuality" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
