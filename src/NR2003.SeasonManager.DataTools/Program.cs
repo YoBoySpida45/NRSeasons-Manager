@@ -13,7 +13,8 @@ namespace NR2003.SeasonManager.DataTools;
 /// <summary>
 /// Offline data-preparation tool. Commands:
 ///   catalog  --source-dir DIR --seed CSV --aliases CSV --out GZ --report MD [--from 2007 --to 2026]
-///   numbers  --catalog GZ --out DIR                       (batch-generate transparent Classic number PNGs)
+///   numbers  --out DIR [--fonts-csv CSV]                  (Assets/NumberFonts: one transparent PNG per number font)
+///   numbersreport --out MD                                (coverage of the number database and its merge with race data)
 ///   samples  --out DIR                                    (SYNTHETIC NR2003-style HTML samples)
 ///   rulesdoc --out MD                                     (preset reference generated from the locked definitions)
 /// Source files: {cup,nxs,truck}_series.parquet (or .csv) from nascaR.data (https://kylegrealis.github.io/nascaR.data/).
@@ -30,6 +31,7 @@ public static class Program
             {
                 "catalog" => await CatalogCommand.Run(opts),
                 "numbers" => NumbersCommand.Run(opts),
+                "numbersreport" => NumbersReportCommand.Run(opts),
                 "samples" => SamplesCommand.Run(opts),
                 "rulesdoc" => RulesDocCommand.Run(opts),
                 _ => Fail($"unknown command {args[0]}"),
@@ -257,25 +259,96 @@ public static class CatalogCommand
 
 public static class NumbersCommand
 {
+    /// <summary>
+    /// Builds Assets/NumberFonts: one transparent PNG per number font (the team cutout when the fonts CSV lists
+    /// one, otherwise generated Classic art), plus the fonts CSV and a README for users who want to replace files.
+    /// </summary>
     public static int Run(Dictionary<string, string> o)
     {
-        DriverCatalog catalog;
-        using (var fs = File.OpenRead(o.Req("catalog")))
-        using (var gz = new GZipStream(fs, CompressionMode.Decompress))
-        using (var r = new StreamReader(gz, Encoding.UTF8))
-        {
-            var (entries, aliases) = DriverCatalog.ReadCatalogCsv(r);
-            catalog = new DriverCatalog(entries, [], aliases);
-        }
+        var numbers = DriverCatalog.LoadEmbeddedNumbers();
+        if (numbers.Fonts.Count == 0) throw new InvalidOperationException("The number database is not embedded.");
         var outDir = o.Req("out");
-        var requests = Enum.GetValues<SeriesId>()
-            .SelectMany(s => Enumerable.Range(2007, 20).SelectMany(y => catalog.Season(s, y)))
-            .Select(a => new NumberLogoRequest(a.Series, a.Year, a.DriverName, a.CarNumber, a.Teams.FirstOrDefault(), a.DriverKey))
-            .ToList();
-        var svc = new NumberLogoService(Path.Combine(Path.GetTempPath(), "nr2003-numbers-cache"), Path.Combine(Path.GetTempPath(), "nr2003-numbers-user"));
-        var n = svc.ExportBatch(requests, outDir, NumberStyle.Classic, new Progress<int>(c => { if (c % 1000 == 0) Console.WriteLine($"{c}..."); }));
-        var total = Directory.GetFiles(outDir, "*.png", SearchOption.AllDirectories).Length;
-        Console.WriteLine($"associations={requests.Count} written-now={n} png-files-total={total}");
+        var svc = new NumberLogoService(Path.Combine(Path.GetTempPath(), "nr2003-numbers-cache"), Path.Combine(Path.GetTempPath(), "nr2003-numbers-user"), null, numbers);
+        var n = svc.ExportFonts(numbers.Fonts, outDir, NumberStyle.Classic, overwrite: true);
+        var cutouts = numbers.Fonts.Count(f => f.HasCutout && NumberLogoService.EmbeddedCutout(f.FontId) is not null);
+        if (o.TryGetValue("fonts-csv", out var csv)) File.Copy(csv, Path.Combine(outDir, NumberDatabase.FontsFile), overwrite: true);
+        File.WriteAllText(Path.Combine(outDir, "README.txt"), $"""
+            NR2003 Season Manager — number fonts
+            ====================================
+            One transparent PNG per number font (FONT_ID.png). A number font is one team's car number look for a span of
+            seasons ({NumberDatabase.FontsFile}); every driver who ran that car in those seasons shows this art.
+
+            {cutouts} files are transparent team number cutouts listed in the fonts CSV (source: whatthelogo.com; trademarks
+            of their owners, included for personal use). The other {n - cutouts} are ORIGINAL generated numerals in the team's
+            accent colour, not the real team art.
+
+            To use real art: drop a PNG named FONT_ID.png into %LOCALAPPDATA%\NR2003SeasonManager\UserNumberArt\Fonts\
+            (or use "Use my artwork…" on the Drivers & Numbers > Number fonts tab). Replacing a file in this folder also
+            works for the Classic style, but is undone when you update the app.
+            """, Encoding.UTF8);
+        Console.WriteLine($"fonts={numbers.Fonts.Count} written={n} cutouts={cutouts} out={outDir}");
+        return 0;
+    }
+}
+
+/// <summary>Writes docs/NUMBER_DATABASE_REPORT.md: coverage of the number database and how it merges with race data.</summary>
+public static class NumbersReportCommand
+{
+    public static int Run(Dictionary<string, string> o)
+    {
+        var catalog = DriverCatalog.LoadEmbedded();
+        var db = catalog.Numbers;
+        var st = catalog.Stats();
+        var sb = new StringBuilder();
+        sb.AppendLine("# Number database report");
+        sb.AppendLine();
+        sb.AppendLine($"Generated by `NR2003.SeasonManager.DataTools numbersreport` from `data/numbers/{NumberDatabase.DriverSeasonsFile}` and `data/numbers/{NumberDatabase.FontsFile}` (supplied by the project owner).");
+        sb.AppendLine();
+        sb.AppendLine("| | Count |");
+        sb.AppendLine("|---|---:|");
+        sb.AppendLine($"| Driver-season-number rows | {db.Rows.Count:N0} |");
+        sb.AppendLine($"| Main-driver rows / relief-part-time rows | {db.Rows.Count(r => r.IsMain):N0} / {db.Rows.Count(r => !r.IsMain):N0} |");
+        sb.AppendLine($"| Distinct drivers | {db.Rows.Select(r => r.DriverKey).Distinct().Count():N0} |");
+        sb.AppendLine($"| Number fonts | {db.Fonts.Count:N0} |");
+        sb.AppendLine($"| Fonts with a transparent cutout (bundled) | {db.Fonts.Count(f => f.HasCutout)} |");
+        sb.AppendLine($"| Seasons | {db.FirstYear}–{db.LastYear} |");
+        sb.AppendLine($"| Catalog associations after merging race data | {st.Associations:N0} |");
+        sb.AppendLine($"| …of which only in race data (no number-database row) | {st.RaceDataOnly:N0} |");
+        sb.AppendLine();
+        sb.AppendLine("## Rows per series and season");
+        sb.AppendLine();
+        var years = Enumerable.Range(db.FirstYear, db.LastYear - db.FirstYear + 1).ToList();
+        sb.AppendLine("| Year | Cup | NXS (O'Reilly column) | Truck |");
+        sb.AppendLine("|---|---:|---:|---:|");
+        foreach (var y in years)
+            sb.AppendLine($"| {y} | {db.Season(SeriesId.Cup, y).Count} | {db.Season(SeriesId.Nxs, y).Count} | {db.Season(SeriesId.Truck, y).Count} |");
+        sb.AppendLine();
+        sb.AppendLine("## Fonts with cutouts");
+        sb.AppendLine();
+        sb.AppendLine("| Font | Label | Source | Notes |");
+        sb.AppendLine("|---|---|---|---|");
+        foreach (var f in db.Fonts.Where(f => f.HasCutout))
+            sb.AppendLine($"| {f.FontId} | {f.Label} | {f.CutoutUrl} | {f.StyleNotes} |");
+        sb.AppendLine();
+        sb.AppendLine("## Driver names in the number database that race data spells differently");
+        sb.AppendLine();
+        sb.AppendLine("Same series, season and number, a name the number database does not use. These are usually the same person (the");
+        sb.AppendLine("number database spelling is shown in the app); add an alias in `data/catalog/aliases.csv` to merge them.");
+        sb.AppendLine();
+        var raceOnly = Enum.GetValues<SeriesId>().SelectMany(s => years.SelectMany(y => catalog.Season(s, y))).Where(a => a.Source == "race_data").ToList();
+        var pairs = new List<string>();
+        foreach (var a in raceOnly)
+        {
+            var db1 = db.ForNumber(a.Series, a.Year, a.CarNumber).Where(r => DriverNames.Similarity(r.DriverName, a.DriverName) >= 0.8).ToList();
+            foreach (var r in db1) pairs.Add($"| {a.Year} | {SeriesInfo.ShortName(a.Series)} | #{a.CarNumber} | {r.DriverName} | {a.DriverName} |");
+        }
+        sb.AppendLine("| Year | Series | # | Number database | Race data |");
+        sb.AppendLine("|---|---|---|---|---|");
+        foreach (var p in pairs.Distinct()) sb.AppendLine(p);
+        if (pairs.Count == 0) sb.AppendLine("| – | – | – | none | – |");
+        var outPath = o.Req("out");
+        File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(false));
+        Console.WriteLine($"rows={db.Rows.Count} fonts={db.Fonts.Count} spelling-differences={pairs.Distinct().Count()} -> {outPath}");
         return 0;
     }
 }

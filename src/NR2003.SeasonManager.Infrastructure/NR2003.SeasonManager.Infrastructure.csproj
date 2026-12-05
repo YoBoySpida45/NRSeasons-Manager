@@ -16,6 +16,10 @@
     <EmbeddedResource Include="..\..\db\migrations\*.sql" LinkBase="Migrations" LogicalName="Migrations.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\data\catalog\driver_number_catalog.csv.gz" LogicalName="Catalog.driver_number_catalog.csv.gz" Condition="Exists('..\..\data\catalog\driver_number_catalog.csv.gz')" />
     <EmbeddedResource Include="..\..\data\seed\nr2003_driver_number_seed.csv" LogicalName="Catalog.nr2003_driver_number_seed.csv" />
+    <!-- Researched driver / team / number / number-font database (primary number reference). -->
+    <EmbeddedResource Include="..\..\data\numbers\*.csv" LogicalName="Numbers.%(Filename)%(Extension)" />
+    <!-- Transparent team number cutouts listed in the fonts CSV (fallback copies; loose files ship in Assets/NumberFonts). -->
+    <EmbeddedResource Include="..\..\assets\NumberFonts\cutouts\*.png" LogicalName="NumberFonts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\samples\html\demo\*.html" LogicalName="Samples.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

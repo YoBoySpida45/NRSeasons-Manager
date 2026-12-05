@@ -19,18 +19,31 @@ public sealed record NumberAssociation
     public int Races { get; init; }
     public IReadOnlyList<int> RaceIndexes { get; init; } = [];
     public IReadOnlyList<string> Teams { get; init; } = [];
-    /// <summary>race_data, seed, race_data+seed, or user.</summary>
+    /// <summary>number_db, number_db+race_data, race_data, seed, race_data+seed (each may end in +seed).</summary>
     public string Source { get; init; } = "";
-    /// <summary>high (race-level data), medium (seed verified by alias), seed-only, user.</summary>
+    /// <summary>researched (number database), high (race-level data), seed-only, user.</summary>
     public string Confidence { get; init; } = "";
     public string SourceUrl { get; init; } = "";
+    /// <summary>Number font (team number art for a span of seasons) from the number database, when known.</summary>
+    public string? FontId { get; init; }
+    /// <summary>main / relief/part from the number database; empty when the row comes only from race data.</summary>
+    public string Role { get; init; } = "";
+    /// <summary>Starts in this car according to the number database (blank for most main drivers).</summary>
+    public int? Starts { get; init; }
+    public string? TeamGroup { get; init; }
+    public string? Manufacturer { get; init; }
+    public bool InNumberDatabase => Source.StartsWith("number_db", StringComparison.Ordinal);
+    public bool IsMain => Role == "main";
+    /// <summary>How much of the season this association covers, for ordering rosters (race count, else role / starts).</summary>
+    public int Weight => Races > 0 ? Races : IsMain ? 30 : Starts ?? 0;
     public int FirstRace => RaceIndexes.Count == 0 ? 0 : RaceIndexes[0];
     public int LastRace => RaceIndexes.Count == 0 ? 0 : RaceIndexes[^1];
 }
 
 public sealed record SeedAssociation(SeriesId Series, int Year, string DriverName, string CarNumber, string SourceUrl, string Provenance);
 
-public sealed record CatalogStats(int Entries, int Associations, int Drivers, int SeasonsCovered, int SeedRows, int SeedVerified, int SeedUnverified, IReadOnlyDictionary<string, int> AssociationsBySeries, int FirstYear, int LastYear);
+public sealed record CatalogStats(int Entries, int Associations, int Drivers, int SeasonsCovered, int SeedRows, int SeedVerified, int SeedUnverified, IReadOnlyDictionary<string, int> AssociationsBySeries, int FirstYear, int LastYear,
+    int NumberDbRows = 0, int NumberFonts = 0, int NumberFontCutouts = 0, int RaceDataOnly = 0);
 
 /// <summary>
 /// Read-only historical driver/number reference. Never the authority for scoring; numbers are always
@@ -47,16 +60,54 @@ public sealed class DriverCatalog
     private readonly List<SeedAssociation> _seed;
     private readonly int _seedVerified;
 
-    public DriverCatalog(IEnumerable<CatalogEntry> entries, IEnumerable<SeedAssociation> seed, IEnumerable<(string Alias, string Key)>? aliases = null)
+    public const string NumberDbSource = "data/numbers/" + NumberDatabase.DriverSeasonsFile;
+
+    public DriverCatalog(IEnumerable<CatalogEntry> entries, IEnumerable<SeedAssociation> seed, IEnumerable<(string Alias, string Key)>? aliases = null, NumberDatabase? numbers = null)
     {
-        _entries = entries.ToList();
         _seed = seed.ToList();
         foreach (var (alias, key) in aliases ?? []) _aliasToKey[DriverNames.Normalize(alias)] = key;
+        // race data spelled differently from the number database is re-keyed through the alias table
+        _entries = entries.Select(e => _aliasToKey.TryGetValue(DriverNames.Normalize(e.DriverName), out var k) && k != e.DriverKey ? e with { DriverKey = k } : e).ToList();
+        Numbers = (numbers ?? NumberDatabase.Empty).WithKeys(KeyFor);
 
+        // 1. The researched number database is the primary source: driver, number, team and number font per season.
+        foreach (var g in Numbers.Rows.GroupBy(r => (r.Series, r.Year, r.DriverKey, r.CarNumber)))
+        {
+            var first = g.OrderByDescending(r => r.IsMain).First();
+            var starts = g.Where(r => r.Starts.HasValue).Select(r => r.Starts!.Value).ToList();
+            Add(new NumberAssociation
+            {
+                Series = g.Key.Series,
+                Year = g.Key.Year,
+                DriverKey = g.Key.DriverKey,
+                DriverName = first.DriverName,
+                CarNumber = g.Key.CarNumber,
+                Teams = g.Select(r => r.Team).Where(t => t.Length > 0).Distinct().ToList(),
+                TeamGroup = first.TeamGroup,
+                Manufacturer = first.Manufacturer,
+                FontId = first.FontId,
+                Role = g.Any(r => r.IsMain) ? "main" : "relief/part",
+                Starts = starts.Count == 0 ? null : starts.Sum(),
+                Source = "number_db",
+                Confidence = "researched",
+                SourceUrl = NumberDbSource,
+            });
+        }
+
+        // 2. Race-level data adds the races each pairing covers, and pairings the number database does not list.
+        var dbNames = Numbers.Rows.GroupBy(r => r.DriverKey).ToDictionary(g => g.Key, g => g.First().DriverName);
         foreach (var g in _entries.GroupBy(e => (e.Series, e.Year, e.DriverKey, e.CarNumber)))
         {
             var races = g.Select(e => e.Race).Distinct().OrderBy(x => x).ToList();
-            var name = g.GroupBy(e => e.DriverName).OrderByDescending(x => x.Count()).First().Key;
+            var teams = g.Where(e => !string.IsNullOrWhiteSpace(e.Team)).Select(e => e.Team!).Distinct().ToList();
+            var existing = Season(g.Key.Series, g.Key.Year).FirstOrDefault(a => a.DriverKey == g.Key.DriverKey && a.CarNumber == g.Key.CarNumber);
+            if (existing is not null)
+            {
+                Replace(existing, existing with { Races = races.Count, RaceIndexes = races, Source = "number_db+race_data" });
+                continue;
+            }
+            var name = dbNames.GetValueOrDefault(g.Key.DriverKey) ?? g.GroupBy(e => e.DriverName).OrderByDescending(x => x.Count()).First().Key;
+            var font = Numbers.FindFont(g.Key.Series, g.Key.Year, g.Key.CarNumber, g.Key.DriverKey, teams.FirstOrDefault());
             Add(new NumberAssociation
             {
                 Series = g.Key.Series,
@@ -66,14 +117,15 @@ public sealed class DriverCatalog
                 CarNumber = g.Key.CarNumber,
                 Races = races.Count,
                 RaceIndexes = races,
-                Teams = g.Where(e => !string.IsNullOrWhiteSpace(e.Team)).Select(e => e.Team!).Distinct().ToList(),
+                Teams = teams,
+                FontId = font?.FontId,
                 Source = "race_data",
                 Confidence = "high",
                 SourceUrl = RaceDataUrl,
             });
         }
 
-        // Merge the researched seed: verify against race-level data; keep unverified rows, flagged.
+        // 3. Merge the researched seed: verify against the data above; keep unverified rows, flagged.
         foreach (var s in _seed)
         {
             var key = KeyFor(s.DriverName);
@@ -81,7 +133,7 @@ public sealed class DriverCatalog
             var match = list.FirstOrDefault(a => a.DriverKey == key && a.CarNumber == s.CarNumber);
             if (match is not null)
             {
-                Replace(match, match with { Source = "race_data+seed" });
+                if (!match.Source.EndsWith("+seed", StringComparison.Ordinal)) Replace(match, match with { Source = match.Source + "+seed" });
                 _seedVerified++;
                 continue;
             }
@@ -93,15 +145,20 @@ public sealed class DriverCatalog
                 DriverName = s.DriverName,
                 CarNumber = s.CarNumber,
                 Races = 0,
+                FontId = Numbers.FindFont(s.Series, s.Year, s.CarNumber, key)?.FontId,
                 Source = "seed",
                 Confidence = "seed-only",
                 SourceUrl = s.SourceUrl,
             });
         }
 
-        foreach (var a in _byDriver.Values.SelectMany(x => x))
+        // display names: the number database spelling wins, then the most frequent race-data spelling
+        foreach (var a in _byDriver.Values.SelectMany(x => x).OrderByDescending(a => a.InNumberDatabase))
             _displayNames.TryAdd(a.DriverKey, a.DriverName);
     }
+
+    /// <summary>The researched driver / team / number / number-font database (2006–2026).</summary>
+    public NumberDatabase Numbers { get; }
 
     private void Add(NumberAssociation a)
     {
@@ -136,7 +193,7 @@ public sealed class DriverCatalog
         _byDriver.TryGetValue(driverKey, out var l) ? l.OrderBy(a => a.Year).ThenBy(a => a.Series).ThenBy(a => a.FirstRace).ToList() : [];
 
     public IReadOnlyList<NumberAssociation> ByNumber(SeriesId series, int year, string carNumber) =>
-        Season(series, year).Where(a => a.CarNumber == carNumber).OrderByDescending(a => a.Races).ToList();
+        Season(series, year).Where(a => a.CarNumber == carNumber).OrderByDescending(a => a.IsMain).ThenByDescending(a => a.Weight).ToList();
 
     public string? DisplayName(string driverKey) => _displayNames.GetValueOrDefault(driverKey);
 
@@ -153,15 +210,15 @@ public sealed class DriverCatalog
             var exact = mine.FirstOrDefault(a => a.RaceIndexes.Contains(r));
             if (exact is not null) return exact;
         }
-        return mine.OrderByDescending(a => a.Races).ThenByDescending(a => a.Source.Contains("seed")).First();
+        return mine.OrderByDescending(a => a.Weight).ThenByDescending(a => a.InNumberDatabase).First();
     }
 
     /// <summary>Most active drivers of a series/season (used for rosters and demo seasons).</summary>
     public IReadOnlyList<NumberAssociation> TopRoster(SeriesId series, int year, int count) =>
         Season(series, year)
             .GroupBy(a => a.DriverKey)
-            .Select(g => g.OrderByDescending(a => a.Races).ThenByDescending(a => a.Source.Contains("seed")).First() with { Races = g.Sum(x => x.Races) })
-            .OrderByDescending(a => a.Races).ThenBy(a => a.DriverName, StringComparer.Ordinal)
+            .Select(g => g.OrderByDescending(a => a.IsMain).ThenByDescending(a => a.Weight).ThenByDescending(a => a.InNumberDatabase).First() with { Races = g.Sum(x => x.Races) })
+            .OrderByDescending(a => a.Weight).ThenByDescending(a => a.IsMain).ThenBy(a => a.DriverName, StringComparer.Ordinal)
             .Take(count)
             .ToList();
 
@@ -190,7 +247,11 @@ public sealed class DriverCatalog
             _seed.Count - _seedVerified,
             all.GroupBy(a => a.Series.Code()).ToDictionary(g => g.Key, g => g.Count()),
             years.Count == 0 ? 0 : years.Min(),
-            years.Count == 0 ? 0 : years.Max());
+            years.Count == 0 ? 0 : years.Max(),
+            Numbers.Rows.Count,
+            Numbers.Fonts.Count,
+            Numbers.Fonts.Count(f => f.HasCutout),
+            all.Count(a => !a.InNumberDatabase && a.Source.StartsWith("race_data", StringComparison.Ordinal)));
     }
 
     // ------------------------------------------------------------------ loading
@@ -220,8 +281,38 @@ public sealed class DriverCatalog
             using (var s = asm.GetManifestResourceStream("Catalog.nr2003_driver_number_seed.csv")!)
             using (var reader = new StreamReader(s, Encoding.UTF8))
                 seed = ReadSeedCsv(reader);
-            return _embedded = new DriverCatalog(entries, seed, aliases);
+            aliases.AddRange(ReadNameAliases());
+            return _embedded = new DriverCatalog(entries, seed, aliases, LoadEmbeddedNumbers());
         }
+    }
+
+    /// <summary>name_aliases.csv (alias,driver): other spellings of number-database drivers, keyed to the database spelling.</summary>
+    public static List<(string Alias, string Key)> ReadNameAliases()
+    {
+        using var s = typeof(DriverCatalog).Assembly.GetManifestResourceStream("Numbers.name_aliases.csv");
+        if (s is null) return [];
+        using var reader = new StreamReader(s, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var list = new List<(string, string)>();
+        reader.ReadLine();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            var f = Csv.SplitLine(line);
+            if (f.Count >= 2 && f[0].Trim().Length > 0) list.Add((f[0].Trim(), DriverNames.Slug(f[1])));
+        }
+        return list;
+    }
+
+    /// <summary>Loads the number database shipped inside the assembly (empty if the resources are missing).</summary>
+    public static NumberDatabase LoadEmbeddedNumbers()
+    {
+        var asm = typeof(DriverCatalog).Assembly;
+        using var seasons = asm.GetManifestResourceStream("Numbers." + NumberDatabase.DriverSeasonsFile);
+        using var fonts = asm.GetManifestResourceStream("Numbers." + NumberDatabase.FontsFile);
+        if (seasons is null || fonts is null) return NumberDatabase.Empty;
+        using var sr = new StreamReader(seasons, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        using var fr = new StreamReader(fonts, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return NumberDatabase.Read(sr, fr, DriverNames.Slug);
     }
 
     /// <summary>Catalog CSV: series_id,season,race,car_number,driver_name,driver_key,team,source. Lines starting with "alias," define aliases.</summary>
