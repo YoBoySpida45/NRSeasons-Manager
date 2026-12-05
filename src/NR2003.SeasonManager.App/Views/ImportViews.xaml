@@ -164,24 +164,63 @@
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock Text="New drivers' championship eligibility:" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <ComboBox ItemsSource="{Binding EligibilityChoices}" SelectedItem="{Binding NewDriverEligibility}" Width="160" AutomationProperties.Name="New driver eligibility" />
-                        <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="640"
+                        <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="640" TextWrapping="Wrap"
                                    Text="Names are matched to the roster, saved aliases and the historical catalog. Weak matches are never merged automatically: choose the right driver in the Mapping column." />
                     </StackPanel>
-                    <DataGrid ItemsSource="{Binding DriverRows}" IsReadOnly="False" RowHeight="36">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="0,0,0,8" Visibility="{Binding NumberCheckText, Converter={StaticResource Vis}}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasNumberMismatches, Converter={StaticResource Vis}}">
+                                <Button Content="Apply suggested pairings" Command="{Binding ApplySuggestedPairingsCommand}" Style="{StaticResource Primary}" Margin="12,0,0,0"
+                                        ToolTip="Pair every flagged row with the number database's best match for this driver, team and year" />
+                                <Button Content="Keep all as exported" Command="{Binding KeepAllAsExportedCommand}" Style="{StaticResource Ghost}" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding NumberCheckText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <DataGrid ItemsSource="{Binding DriverRows}" IsReadOnly="False" RowHeight="40">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Pos" Binding="{Binding Pos}" IsReadOnly="True" Width="48" />
-                            <DataGridTextColumn Header="#" Binding="{Binding Car}" IsReadOnly="True" Width="52" />
-                            <DataGridTextColumn Header="Name in export" Binding="{Binding RawName}" IsReadOnly="True" Width="190" />
-                            <DataGridTemplateColumn Header="Mapping" Width="330">
+                            <DataGridTextColumn Header="Pos" Binding="{Binding Pos}" IsReadOnly="True" Width="44" />
+                            <DataGridTextColumn Header="#" Binding="{Binding Car}" IsReadOnly="True" Width="46" />
+                            <DataGridTextColumn Header="Name in export" Binding="{Binding RawName}" IsReadOnly="True" Width="160" ElementStyle="{StaticResource CellWrap}" />
+                            <DataGridTemplateColumn Header="Mapping" Width="250">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, UpdateSourceTrigger=PropertyChanged}" MinHeight="28" />
+                                        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, UpdateSourceTrigger=PropertyChanged}" MinHeight="28"
+                                                  ToolTip="{Binding Reason}" AutomationProperties.Name="Driver mapping" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Match" Binding="{Binding MatchKind}" IsReadOnly="True" Width="90" />
-                            <DataGridTextColumn Header="Conf." Binding="{Binding Confidence, StringFormat=P0}" IsReadOnly="True" Width="60" />
-                            <DataGridTextColumn Header="Notes" Binding="{Binding Reason}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource CellWrap}" />
+                            <DataGridTextColumn Header="Conf." Binding="{Binding Confidence, StringFormat=P0}" IsReadOnly="True" Width="52" ElementStyle="{StaticResource CellCenter}" />
+                            <DataGridTemplateColumn Header="Number check" Width="*" MinWidth="180">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock x:Name="PairText" Text="{Binding PairingText}" ToolTip="{Binding PairingText}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                                   MaxHeight="34" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding PairingState}" Value="ok"><Setter TargetName="PairText" Property="Foreground" Value="{StaticResource Green}" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding PairingState}" Value="warn"><Setter TargetName="PairText" Property="Foreground" Value="{StaticResource Amber}" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding PairingState}" Value="applied"><Setter TargetName="PairText" Property="Foreground" Value="{StaticResource Accent}" /></DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Quick assign" Width="230">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding QuickOptions}" SelectedItem="{Binding QuickChoice, UpdateSourceTrigger=PropertyChanged}" MinHeight="28"
+                                                  Visibility="{Binding HasQuickOptions, Converter={StaticResource Vis}}" AutomationProperties.Name="Quick assign driver and number">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Label}" />
+                                                        <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{StaticResource TextSecondary}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

@@ -3,13 +3,22 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NR2003.SeasonManager.Core.Calculation;
+using NR2003.SeasonManager.Infrastructure.Catalog;
 using NR2003.SeasonManager.Infrastructure.Import;
 using NR2003.SeasonManager.Infrastructure.Seasons;
 
 namespace NR2003.SeasonManager.App.ViewModels;
 
-public sealed record MatchOption(string Label, Guid? DriverId, bool IsNew, bool AcceptSuggestion = false)
+public sealed record MatchOption(string Label, Guid? DriverId, bool IsNew, bool AcceptSuggestion = false, string? PairDriverName = null, string? PairTeam = null)
 {
+    public override string ToString() => Label;
+}
+
+/// <summary>One entry of a quick-assign menu: keep the row as exported, or apply a number-database pairing.</summary>
+public sealed record QuickAssignOption(string Label, string Detail, PairingSuggestion? Suggestion)
+{
+    public static QuickAssignOption Keep { get; } = new("Keep as exported", "No change: the name and number from the export are recorded.", null);
+    public static QuickAssignOption From(PairingSuggestion s) => new(s.Label, s.Detail, s);
     public override string ToString() => Label;
 }
 
@@ -27,6 +36,25 @@ public sealed partial class ImportDriverRowVm : ObservableObject
     public string Warnings => string.Join(" ", Preview.Match.Warnings);
     public IReadOnlyList<MatchOption> Options { get; init; } = [];
     [ObservableProperty] private MatchOption? _choice;
+
+    // ---- number check / quick assign (number database pairing for this series + season)
+    public PairingCheck? Pairing => Preview.Pairing;
+    public IReadOnlyList<QuickAssignOption> QuickOptions { get; init; } = [QuickAssignOption.Keep];
+    public bool HasQuickOptions => QuickOptions.Count > 1;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PairingText), nameof(PairingState))] private QuickAssignOption _quickChoice = QuickAssignOption.Keep;
+    public bool NeedsNumberAttention => Pairing?.NeedsAttention == true;
+    public string PairingState => QuickChoice.Suggestion is not null ? "applied" : Pairing?.Status switch
+    {
+        PairingStatus.Match => "ok",
+        PairingStatus.Mismatch or PairingStatus.DriverNotListed => "warn",
+        _ => "info",
+    };
+    public string PairingText => QuickChoice.Suggestion is { } q
+        ? $"Assigned: {q.DriverName} #{q.CarNumber}{(q.Team is { Length: > 0 } t ? " · " + t : "")}"
+        : Pairing is null ? "" : (Pairing.Status == PairingStatus.Match ? "✓ " : Pairing.NeedsAttention ? "⚠ " : "") + Pairing.Message;
+    /// <summary>Set by the page when the quick-assign choice changes, so the mapping follows it.</summary>
+    public Action<ImportDriverRowVm>? QuickChoiceChanged { get; set; }
+    partial void OnQuickChoiceChanged(QuickAssignOption value) => QuickChoiceChanged?.Invoke(this);
     // bonus data entry
     [ObservableProperty] private int? _stage1;
     [ObservableProperty] private int? _stage2;
@@ -247,10 +275,74 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
             opts.Add(new MatchOption(best.Kind == MatchKind.Catalog ? $"+ New: {best.DisplayName} (historical catalog)" : $"+ New driver: {r.Row.DriverName}", null, true));
             foreach (var c in r.Match.Candidates.Where(c => c.DriverId is not null && c.DriverId != best.DriverId))
                 opts.Add(new MatchOption($"? {c.DisplayName} — {c.Reason}", c.DriverId, false, AcceptSuggestion: true));
+            // drivers the number database pairs with this car, who are not on the roster yet
+            var suggestions = r.Pairing?.Suggestions ?? [];
+            foreach (var sg in suggestions.Where(x => x.Kind == PairingKind.NumbersDriver && roster.All(p => p.DriverKey != x.DriverKey)))
+                if (opts.All(o => o.PairDriverName != sg.DriverName))
+                    opts.Add(new MatchOption($"+ New: {sg.DriverName} #{sg.CarNumber} (number database)", null, true, PairDriverName: sg.DriverName, PairTeam: sg.Team));
             foreach (var p in roster.Where(p => opts.All(o => o.DriverId != p.DriverId)))
                 opts.Add(new MatchOption($"{p.DisplayName} #{p.DefaultCarNumber}", p.DriverId, false));
-            DriverRows.Add(new ImportDriverRowVm { Preview = r, Options = opts, Choice = opts[0] });
+            var quick = new List<QuickAssignOption> { QuickAssignOption.Keep };
+            quick.AddRange(suggestions.Select(QuickAssignOption.From));
+            DriverRows.Add(new ImportDriverRowVm { Preview = r, Options = opts, Choice = opts[0], QuickOptions = quick, QuickChoiceChanged = ApplyQuickChoice });
         }
+        RaiseNumberCheck();
+    }
+
+    /// <summary>Keeps the Mapping column in step with a quick-assign choice.</summary>
+    private void ApplyQuickChoice(ImportDriverRowVm row)
+    {
+        var q = row.QuickChoice.Suggestion;
+        if (q is null)
+        {
+            if (row.Choice?.PairDriverName is not null) row.Choice = row.Options[0];
+        }
+        else if (q.Kind == PairingKind.NumbersDriver)
+        {
+            var onRoster = Main.Participants.FirstOrDefault(p => p.DriverKey == q.DriverKey);
+            row.Choice = onRoster is not null
+                ? row.Options.FirstOrDefault(o => o.DriverId == onRoster.DriverId) ?? row.Choice
+                : row.Options.FirstOrDefault(o => o.PairDriverName == q.DriverName) ?? row.Choice;
+        }
+        RaiseNumberCheck();
+    }
+
+    public int NumberMismatches => DriverRows.Count(d => d.NeedsNumberAttention && d.QuickChoice.Suggestion is null);
+    public bool HasNumberMismatches => DriverRows.Any(d => d.NeedsNumberAttention);
+    public string NumberCheckText
+    {
+        get
+        {
+            if (Season is null || DriverRows.Count == 0) return "";
+            var label = $"{Season.Year} {Core.Domain.SeriesInfo.ShortName(Season.Series)}";
+            var attention = DriverRows.Count(d => d.NeedsNumberAttention);
+            var applied = DriverRows.Count(d => d.QuickChoice.Suggestion is not null);
+            var ok = DriverRows.Count(d => d.Pairing?.Status == PairingStatus.Match);
+            return attention == 0
+                ? $"Number check: every driver/number pair agrees with the {label} number database ({ok} confirmed; others are not listed)."
+                : $"Number check against the {label} number database: {attention} row(s) pair a name and number differently ({applied} assigned). Use Quick assign to pair them by driver, team and year.";
+        }
+    }
+
+    private void RaiseNumberCheck()
+    {
+        OnPropertyChanged(nameof(NumberMismatches));
+        OnPropertyChanged(nameof(HasNumberMismatches));
+        OnPropertyChanged(nameof(NumberCheckText));
+    }
+
+    [RelayCommand]
+    private void ApplySuggestedPairings()
+    {
+        foreach (var d in DriverRows.Where(d => d.NeedsNumberAttention && d.QuickChoice.Suggestion is null))
+            d.QuickChoice = d.QuickOptions.Count > 1 ? d.QuickOptions[1] : QuickAssignOption.Keep;
+        Status = $"Applied the best number-database pairing to {DriverRows.Count(d => d.QuickChoice.Suggestion is not null)} row(s). Check them before continuing.";
+    }
+
+    [RelayCommand]
+    private void KeepAllAsExported()
+    {
+        foreach (var d in DriverRows) d.QuickChoice = QuickAssignOption.Keep;
     }
 
     private void BuildBonusStep()
@@ -311,6 +403,16 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
             };
             if (c is { AcceptSuggestion: true, DriverId: Guid sid })
                 rows[d.Row] = rows[d.Row] with { AcceptSuggestion = false, MapToDriverId = sid };
+            // quick assign / number-database mapping
+            var q = d.QuickChoice.Suggestion;
+            if (c?.PairDriverName is string pn)
+                rows[d.Row] = rows[d.Row] with { MapToDriverId = null, ForceNewDriver = false, AcceptSuggestion = false, PairDriverName = pn, PairTeam = q?.Team ?? c.PairTeam, PairCarNumber = q?.CarNumber };
+            else if (q is not null)
+            {
+                rows[d.Row] = rows[d.Row] with { PairCarNumber = q.CarNumber, PairTeam = q.Team };
+                if (q.Kind == PairingKind.DriversNumber && c?.IsNew == true)
+                    rows[d.Row] = rows[d.Row] with { ForceNewDriver = false, PairDriverName = q.DriverName };
+            }
         }
         return new ImportDecisions
         {

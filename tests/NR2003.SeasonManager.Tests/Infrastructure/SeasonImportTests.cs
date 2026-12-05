@@ -235,6 +235,65 @@ public class SeasonImportTests
         Assert.Equal(2, cat.ResolveNumber(SeriesId.Cup, 2016, "alex bowman", 2)!.RaceIndexes.Single());
     }
 
+    private static NumberDatabase TinyNumberDb()
+    {
+        DriverSeasonNumber Row(string name, string number, string team, string font) => new()
+        {
+            Series = SeriesId.Cup, Year = 2016, CarNumber = number, DriverName = name, DriverKey = DriverNames.Slug(name),
+            IsMain = true, Team = team, TeamGroup = team, FontId = font, Manufacturer = "Chevrolet",
+        };
+        NumberFont Font(string id, string number, string team) => new()
+        {
+            Series = SeriesId.Cup, CarNumber = number, FontId = id, Label = $"#{number} {team}", TeamGroup = team, TeamNames = [team], FirstYear = 2016, LastYear = 2016,
+        };
+        return new NumberDatabase(
+            [Row("Test Driver A", "00", "Alpha Racing", "F00"), Row("Test Driver B", "10", "Beta Racing", "F10"), Row("Real Driver X", "48", "Hendrick Motorsports", "F48")],
+            [Font("F00", "00", "Alpha Racing"), Font("F10", "10", "Beta Racing"), Font("F48", "48", "Hendrick Motorsports")]);
+    }
+
+    [Fact]
+    public void Quick_assign_pairs_rows_with_the_number_database()
+    {
+        using var env = new TestEnv(new DriverCatalog([], [], null, TinyNumberDb()));
+        var s = NewSeason(env, RulesPresets.Cup2016Elimination, SeriesId.Cup, 2016);
+        var ev = env.Services.Seasons.GetSchedule(s.Id)[0];
+        var preview = env.Services.Imports.Preview(s.Id, ev.Id, Html(3), "race1.html");
+        ImportRowPreview RowOf(string name) => preview.Rows.Single(r => r.Row.DriverName == name);
+
+        Assert.Equal(PairingStatus.Match, RowOf("Test Driver A").Pairing!.Status);
+        var b = RowOf("Test Driver B").Pairing!;   // exported in #01, the database has B in #10
+        Assert.Equal(PairingStatus.Mismatch, b.Status);
+        Assert.Equal((PairingKind.DriversNumber, "10"), (b.Best!.Kind, b.Best.CarNumber));
+        var e = RowOf("Test Driver E").Pairing!;   // exported in #48, which is Real Driver X's car
+        Assert.Equal(PairingStatus.DriverNotListed, e.Status);
+        Assert.Equal((PairingKind.NumbersDriver, "Real Driver X"), (e.Best!.Kind, e.Best.DriverName));
+        Assert.Equal(PairingStatus.NotInDatabase, RowOf("Test Driver C").Pairing!.Status);
+
+        var decisions = new ImportDecisions
+        {
+            Rows = new Dictionary<int, RowDecision>
+            {
+                [RowOf("Test Driver B").Row.RowNumber] = new() { PairCarNumber = b.Best.CarNumber, PairTeam = b.Best.Team },
+                [RowOf("Test Driver E").Row.RowNumber] = new() { PairDriverName = e.Best.DriverName, PairCarNumber = e.Best.CarNumber, PairTeam = e.Best.Team },
+            },
+        };
+        var commit = env.Services.Imports.Commit(preview, decisions);
+
+        var roster = env.Services.Seasons.GetParticipants(s.Id);
+        var pb = roster.Single(p => p.DisplayName == "Test Driver B");
+        Assert.Equal(("10", "Beta Racing"), (pb.DefaultCarNumber, pb.Team));
+        var px = roster.Single(p => p.DisplayName == "Real Driver X");
+        Assert.Equal(("48", "Hendrick Motorsports"), (px.DefaultCarNumber, px.Team));
+        var results = env.Services.Seasons.GetRevisionResults(commit.RevisionId);
+        Assert.Equal("10", results.Single(r => r.DriverId == pb.DriverId).CarNumber);
+        var xr = results.Single(r => r.DriverId == px.DriverId);
+        Assert.Equal(("48", "Test Driver E", "imported+user"), (xr.CarNumber, xr.RawDriverName, xr.DataOrigin));
+        var pe = roster.Single(p => p.DisplayName == "Test Driver E");
+        Assert.DoesNotContain(results, r => r.DriverId == pe.DriverId);
+        // the export's spelling becomes an alias, so the next import matches Real Driver X directly
+        Assert.Contains(env.Services.Seasons.GetAliases([px.DriverId]), a => a.Alias == "Test Driver E");
+    }
+
     [Fact]
     public void Correction_creates_user_revision_and_recalculates()
     {

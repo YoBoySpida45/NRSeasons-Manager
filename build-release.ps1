@@ -5,7 +5,7 @@
 .DESCRIPTION
   1. dotnet test (all unit/integration tests)
   2. dotnet publish -> dist/win-x64/NR2003SeasonManager.exe (self-contained, single file, compressed)
-  3. Generates the bundled transparent driver-number PNGs (Assets/NumberLogos) from the catalog
+  3. Generates Assets/NumberFonts: one transparent PNG per number font (team cutouts + generated art)
   4. Runs the exe in --smoke mode (seeds synthetic demo seasons, opens every screen) and checks its report
   5. Optionally captures screenshots at 1366x768 and 1920x1080 (--screenshots)
   6. Writes SHA256SUMS.txt + release-info.json and zips everything to dist/NR2003SeasonManager-win-x64.zip
@@ -52,9 +52,9 @@ Invoke-Checked 'dotnet' @('publish', (Join-Path $root 'src/NR2003.SeasonManager.
 if (-not (Test-Path $exe)) { throw "Publish did not produce $exe" }
 
 if (-not $SkipNumberArt) {
-    Step 'Bundled driver-number PNGs (Assets/NumberLogos)'
+    Step 'Number fonts (Assets/NumberFonts: one transparent PNG per number font)'
     Invoke-Checked 'dotnet' @('run', '--project', (Join-Path $root 'src/NR2003.SeasonManager.DataTools'), '-c', 'Release', '--',
-        'numbers', '--catalog', (Join-Path $root 'data/catalog/driver_number_catalog.csv.gz'), '--out', (Join-Path $out 'Assets/NumberLogos'))
+        'numbers', '--out', (Join-Path $out 'Assets/NumberFonts'), '--fonts-csv', (Join-Path $root 'data/numbers/nascar_number_fonts_2006-2026.csv'))
 }
 
 Step 'Documentation'
@@ -104,7 +104,7 @@ Step 'Checksums and release info'
 $exeItem = Get-Item $exe
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $exeName" | Set-Content -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
-$numberArt = Join-Path $out 'Assets/NumberLogos'
+$numberArt = Join-Path $out 'Assets/NumberFonts'
 $info = [ordered]@{
     product        = 'NR2003 Season Manager'
     version        = (Get-Item $exe).VersionInfo.ProductVersion
@@ -115,7 +115,7 @@ $info = [ordered]@{
     exeMegabytes   = [math]::Round($exeItem.Length / 1MB, 1)
     sha256         = $hash
     seriesLogos    = @(Get-ChildItem (Join-Path $out 'SeriesLogos') -Filter *.png -ErrorAction SilentlyContinue).Count
-    numberArtFiles = $(if (Test-Path $numberArt) { @(Get-ChildItem $numberArt -Recurse -Filter *.png).Count } else { 0 })
+    numberFontFiles = $(if (Test-Path $numberArt) { @(Get-ChildItem $numberArt -Recurse -Filter *.png).Count } else { 0 })
     selfTest       = $(if ($SkipSelfTest) { 'skipped' } else { 'passed' })
 }
 $info | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $dist 'release-info.json')

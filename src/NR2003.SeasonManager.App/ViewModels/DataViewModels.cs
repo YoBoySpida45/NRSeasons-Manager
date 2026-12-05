@@ -14,14 +14,50 @@ using NR2003.SeasonManager.Infrastructure.Seasons;
 namespace NR2003.SeasonManager.App.ViewModels;
 
 // =====================================================================================  Drivers & Numbers (catalog)
-public sealed record AssociationVm(NumberAssociation A, string ArtPath, bool UserArt)
+public sealed record AssociationVm(NumberAssociation A, string ArtPath, bool UserArt, string ArtSource, string? FontLabel)
 {
     public string Driver => A.DriverName;
     public string Number => "#" + A.CarNumber;
-    public string Races => A.Races == 0 ? "seed only" : $"{A.Races} race(s)";
+    public string Role => A.Role switch { "main" => "Main", "relief/part" => "Relief / part", _ => "–" };
+    public string Races => A.Races > 0 ? $"{A.Races} race(s)" : A.Starts is int s ? $"{s} start(s)" : A.IsMain ? "full season" : "–";
     public string RaceSpan => A.RaceIndexes.Count == 0 ? "" : A.FirstRace == A.LastRace ? $"R{A.FirstRace}" : $"R{A.FirstRace}–R{A.LastRace}";
     public string Team => string.Join(" / ", A.Teams);
-    public string Source => A.Source switch { "race_data+seed" => "Race data + seed (confirmed)", "race_data" => "Race data", _ => "Seed only (unconfirmed)" };
+    public string Font => FontLabel ?? "–";
+    public string Source => A.Source switch
+    {
+        var x when x.StartsWith("number_db+race_data", StringComparison.Ordinal) => "Number database + race data",
+        var x when x.StartsWith("number_db", StringComparison.Ordinal) => "Number database",
+        var x when x.StartsWith("race_data", StringComparison.Ordinal) => "Race data only",
+        _ => "Seed only (unconfirmed)",
+    };
+}
+
+public sealed record FontVm(NumberFont F, string ArtPath, string ArtSource, bool UserArt)
+{
+    public string Label => F.Label;
+    public string Number => "#" + F.CarNumber;
+    public string Seasons => F.Seasons;
+    public string Team => F.TeamGroup;
+    public string Drivers => F.MainDrivers;
+    public string Manufacturers => string.Join(" / ", F.Manufacturers);
+    public string CutoutText => F.HasCutout ? $"Cutout fits {F.CutoutYearsText}" : "";
+}
+
+/// <summary>One roster entry checked against the number database, with its quick-assign menu.</summary>
+public sealed partial class RosterPairingVm : ObservableObject
+{
+    public required Participant P { get; init; }
+    public required PairingCheck Check { get; init; }
+    public string? ArtPath { get; init; }
+    public IReadOnlyList<QuickAssignOption> QuickOptions { get; init; } = [QuickAssignOption.Keep];
+    [ObservableProperty] private QuickAssignOption _quickChoice = QuickAssignOption.Keep;
+    public string Driver => P.DisplayName;
+    public string Number => P.DefaultCarNumber is { Length: > 0 } n ? "#" + n : "–";
+    public string Team => P.Team ?? "";
+    public bool NeedsAttention => Check.NeedsAttention;
+    public bool HasQuickOptions => QuickOptions.Count > 1;
+    public string State => Check.Status switch { PairingStatus.Match => "ok", PairingStatus.Mismatch or PairingStatus.DriverNotListed => "warn", _ => "info" };
+    public string Text => (Check.Status == PairingStatus.Match ? "✓ " : Check.NeedsAttention ? "⚠ " : "") + Check.Message;
 }
 
 public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageViewModel(main)
@@ -29,68 +65,138 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
     public override string Title => "Drivers & Numbers";
     public override bool RequiresSeason => false;
     public IReadOnlyList<SeriesId> SeriesOptions { get; } = SeriesInfo.All;
-    public IReadOnlyList<int> YearOptions { get; } = Enumerable.Range(2007, 20).Reverse().ToList();
+    public IReadOnlyList<int> YearOptions { get; } = Enumerable.Range(2006, 21).Reverse().ToList();
     public IReadOnlyList<NumberStyle> Styles { get; } = Enum.GetValues<NumberStyle>();
     public ObservableCollection<AssociationVm> Items { get; } = [];
+    public ObservableCollection<FontVm> Fonts { get; } = [];
+    public ObservableCollection<RosterPairingVm> RosterChecks { get; } = [];
 
+    /// <summary>0 = drivers by season, 1 = number fonts, 2 = season number check.</summary>
+    [ObservableProperty] private int _tabIndex;
     [ObservableProperty] private SeriesId _series = SeriesId.Cup;
     [ObservableProperty] private int _year = 2016;
     [ObservableProperty] private string _search = "";
     [ObservableProperty] private AssociationVm? _selected;
+    [ObservableProperty] private FontVm? _selectedFont;
+    [ObservableProperty] private bool _fontsAllYears;
+    [ObservableProperty] private bool _showAllRoster;
     [ObservableProperty] private NumberStyle _style = NumberStyle.Classic;
     [ObservableProperty] private string _statsText = "";
     [ObservableProperty] private string _numberHistory = "";
+    [ObservableProperty] private string _artDescription = "";
+    [ObservableProperty] private string? _previewResolved;
     [ObservableProperty] private string? _previewClassic;
     [ObservableProperty] private string? _previewSpeed;
     [ObservableProperty] private string? _previewOutline;
+    [ObservableProperty] private string _rosterSummary = "";
     private bool _initialised;
+
+    public bool HasSeasonForCheck => Season is not null;
 
     public override void Load()
     {
-        if (!_initialised && Season is { } s && s.Year is >= 2007 and <= 2026) { _series = s.Series; _year = s.Year; OnPropertyChanged(nameof(Series)); OnPropertyChanged(nameof(Year)); }
+        if (!_initialised && Season is { } s && s.Year is >= 2006 and <= 2026) { _series = s.Series; _year = s.Year; OnPropertyChanged(nameof(Series)); OnPropertyChanged(nameof(Year)); }
         _initialised = true;
         _style = Services.NumberLogos.Style;
         OnPropertyChanged(nameof(Style));
         var st = Services.Catalog.Stats();
-        StatsText = $"{st.Associations:N0} driver–number–season associations · {st.Drivers:N0} drivers · {st.SeasonsCovered} series-seasons ({st.FirstYear}–{st.LastYear}) · seed {st.SeedRows} rows, {st.SeedVerified} confirmed by race data";
+        StatsText = $"Number database: {st.NumberDbRows:N0} driver-season rows and {st.NumberFonts} number fonts ({st.NumberFontCutouts} with team cutouts), 2006–2026 · " +
+                    $"{st.Associations:N0} driver–number–season pairs after adding race data ({st.RaceDataOnly:N0} only in race data) · {st.Drivers:N0} drivers";
         Fill();
+        FillFonts();
+        FillRosterChecks();
+        OnPropertyChanged(nameof(HasSeasonForCheck));
     }
 
-    partial void OnSeriesChanged(SeriesId value) => Fill();
-    partial void OnYearChanged(int value) => Fill();
-    partial void OnSearchChanged(string value) => Fill();
+    partial void OnSeriesChanged(SeriesId value) { Fill(); FillFonts(); }
+    partial void OnYearChanged(int value) { Fill(); FillFonts(); }
+    partial void OnSearchChanged(string value) { Fill(); FillFonts(); }
+    partial void OnFontsAllYearsChanged(bool value) => FillFonts();
+    partial void OnShowAllRosterChanged(bool value) => FillRosterChecks();
     partial void OnStyleChanged(NumberStyle value)
     {
         Services.NumberLogos.Style = value;
         Services.Settings.Update(s => s.NumberStyle = value.ToString());
         Fill();
+        FillFonts();
     }
+
+    private static string ArtSource(NumberLogoResult r) => r.Kind switch
+    {
+        NumberArtKind.UserDriver => "Yours (driver)",
+        NumberArtKind.UserFont => "Yours (font)",
+        NumberArtKind.Cutout => "Team cutout",
+        NumberArtKind.GeneratedFont => "Generated",
+        _ => "Generated (no font)",
+    };
 
     private void Fill()
     {
+        var keep = Selected?.A;
         Items.Clear();
         var q = Search.Trim().TrimStart('#');
         foreach (var a in Services.Catalog.Season(Series, Year)
-                     .Where(a => q.Length == 0 || a.DriverName.Contains(q, StringComparison.OrdinalIgnoreCase) || a.CarNumber == q)
-                     .OrderBy(a => a.CarNumber.Length).ThenBy(a => a.CarNumber, StringComparer.Ordinal).ThenByDescending(a => a.Races))
+                     .Where(a => q.Length == 0 || a.DriverName.Contains(q, StringComparison.OrdinalIgnoreCase) || a.CarNumber == q || a.Teams.Any(t => t.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                     .OrderBy(a => a.CarNumber.Length).ThenBy(a => a.CarNumber, StringComparer.Ordinal).ThenByDescending(a => a.IsMain).ThenByDescending(a => a.Weight))
         {
             var r = Services.NumberLogos.Get(Req(a));
-            Items.Add(new AssociationVm(a, r.Path, r.IsUserSupplied));
+            Items.Add(new AssociationVm(a, r.Path, r.IsUserSupplied, ArtSource(r), Services.Catalog.Numbers.Font(r.FontId ?? a.FontId)?.Label));
         }
-        Selected = Items.FirstOrDefault();
+        Selected = Items.FirstOrDefault(i => keep is not null && i.A.DriverKey == keep.DriverKey && i.A.CarNumber == keep.CarNumber) ?? Items.FirstOrDefault();
+    }
+
+    private void FillFonts()
+    {
+        var keep = SelectedFont?.F.FontId;
+        Fonts.Clear();
+        var q = Search.Trim().TrimStart('#');
+        foreach (var f in Services.Catalog.Numbers.Fonts
+                     .Where(f => f.Series == Series && (FontsAllYears || f.Covers(Year)))
+                     .Where(f => q.Length == 0 || f.CarNumber == q || f.Label.Contains(q, StringComparison.OrdinalIgnoreCase) || f.MainDrivers.Contains(q, StringComparison.OrdinalIgnoreCase))
+                     .OrderBy(f => f.CarNumber.Length).ThenBy(f => f.CarNumber, StringComparer.Ordinal).ThenBy(f => f.FirstYear))
+        {
+            var r = Services.NumberLogos.GetFont(f, null, FontsAllYears ? null : Year);
+            Fonts.Add(new FontVm(f, r.Path, ArtSource(r), r.IsUserSupplied));
+        }
+        SelectedFont = Fonts.FirstOrDefault(x => x.F.FontId == keep) ?? Fonts.FirstOrDefault();
+    }
+
+    private void FillRosterChecks()
+    {
+        RosterChecks.Clear();
+        if (Season is not { } season) { RosterSummary = "Open a season to check its roster against the number database."; return; }
+        var roster = Main.Participants;
+        var all = roster.Select(p =>
+        {
+            var check = Services.Catalog.Check(season.Series, season.Year, p.DisplayName, p.DefaultCarNumber, p.Team);
+            // a "this number is X" suggestion only makes sense when X is not already someone else on the roster
+            var options = new List<QuickAssignOption> { QuickAssignOption.Keep };
+            options.AddRange(check.Suggestions.Where(x => x.Kind == PairingKind.DriversNumber || roster.All(o => o.DriverKey != x.DriverKey)).Select(QuickAssignOption.From));
+            return new RosterPairingVm { P = p, Check = check, ArtPath = Main.NumberArtPath(p.DriverId), QuickOptions = options };
+        }).ToList();
+        var attention = all.Count(x => x.NeedsAttention);
+        var matched = all.Count(x => x.Check.Status == PairingStatus.Match);
+        foreach (var x in all.Where(x => ShowAllRoster || x.NeedsAttention).OrderByDescending(x => x.NeedsAttention).ThenBy(x => x.P.RegistrationOrder))
+            RosterChecks.Add(x);
+        RosterSummary = $"{season.Name}: {roster.Count} drivers · {matched} match the {season.Year} {SeriesInfo.ShortName(season.Series)} number database · " +
+                        (attention == 0 ? "no name/number conflicts." : $"{attention} pair a name and number differently — choose a pairing and Apply.") +
+                        (ShowAllRoster ? "" : " (Showing conflicts only.)");
     }
 
     private static NumberLogoRequest Req(NumberAssociation a) => new(a.Series, a.Year, a.DriverName, a.CarNumber, a.Teams.FirstOrDefault(), a.DriverKey);
 
     partial void OnSelectedChanged(AssociationVm? value)
     {
-        if (value is null) { NumberHistory = ""; PreviewClassic = PreviewSpeed = PreviewOutline = null; return; }
+        if (value is null) { NumberHistory = ArtDescription = ""; PreviewResolved = PreviewClassic = PreviewSpeed = PreviewOutline = null; return; }
         var req = Req(value.A);
+        var resolved = Services.NumberLogos.Get(req);
+        PreviewResolved = resolved.Path;
+        ArtDescription = resolved.Description;
         PreviewClassic = Services.NumberLogos.Get(req, NumberStyle.Classic).Path;
         PreviewSpeed = Services.NumberLogos.Get(req, NumberStyle.Speed).Path;
         PreviewOutline = Services.NumberLogos.Get(req, NumberStyle.Outline).Path;
         var career = Services.Catalog.ForDriver(value.A.DriverKey).OrderBy(a => a.Year).ThenBy(a => a.Series)
-            .Select(a => $"{a.Year} {SeriesInfo.ShortName(a.Series)} #{a.CarNumber} ({(a.Races == 0 ? "seed" : a.Races + " races")})");
+            .Select(a => $"{a.Year} {SeriesInfo.ShortName(a.Series)} #{a.CarNumber}{(a.Teams.FirstOrDefault() is { } t ? $" ({t})" : "")}");
         var others = Services.Catalog.ByNumber(Series, Year, value.A.CarNumber).Where(a => a.DriverKey != value.A.DriverKey).Select(a => a.DriverName).ToList();
         NumberHistory = $"Career numbers: {string.Join(" · ", career)}" + (others.Count > 0 ? $"\nAlso drove #{value.A.CarNumber} in {Year}: {string.Join(", ", others)}" : "");
     }
@@ -101,14 +207,32 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
         if (Selected is null) return;
         var file = Main.Dialogs.OpenFile("Choose your licensed number artwork (PNG)", "Images (*.png;*.jpg)|*.png;*.jpg");
         if (file is null) return;
-        if (Try(() => Services.NumberLogos.InstallUserArt(Req(Selected.A), file), "Your artwork now overrides the generated number for this association.")) Fill();
+        if (Try(() => Services.NumberLogos.InstallUserArt(Req(Selected.A), file), "Your artwork now overrides this driver's number for this season.")) Fill();
     }
 
     [RelayCommand]
     private void RemoveArt()
     {
         if (Selected is null) return;
-        if (Try(() => Services.NumberLogos.RemoveUserArt(Req(Selected.A)), "Reverted to generated artwork.")) Fill();
+        if (Try(() => Services.NumberLogos.RemoveUserArt(Req(Selected.A)), "Removed your artwork for this driver; the number font's art is used again.")) Fill();
+    }
+
+    [RelayCommand]
+    private void InstallFontArt()
+    {
+        var fontId = TabIndex == 1 ? SelectedFont?.F.FontId : Services.NumberLogos.FontFor(Req(Selected!.A))?.FontId;
+        if (fontId is null) { Status = "This car has no number font in the database; use 'Use my artwork for this driver' instead."; return; }
+        var file = Main.Dialogs.OpenFile($"Choose your number artwork for {fontId} (PNG)", "Images (*.png;*.jpg)|*.png;*.jpg");
+        if (file is null) return;
+        if (Try(() => Services.NumberLogos.InstallFontArt(fontId, file), $"Your artwork is now used for every driver of {fontId}.")) { Fill(); FillFonts(); }
+    }
+
+    [RelayCommand]
+    private void RemoveFontArt()
+    {
+        var fontId = TabIndex == 1 ? SelectedFont?.F.FontId : Selected is { } s ? Services.NumberLogos.FontFor(Req(s.A))?.FontId : null;
+        if (fontId is null) return;
+        if (Try(() => Services.NumberLogos.RemoveFontArt(fontId), $"Removed your artwork for {fontId}.")) { Fill(); FillFonts(); }
     }
 
     [RelayCommand]
@@ -121,7 +245,61 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
     }
 
     [RelayCommand]
+    private void ExportFonts()
+    {
+        var folder = Main.Dialogs.PickFolder("Export one transparent PNG per number font to…");
+        if (folder is null) return;
+        var fonts = Fonts.Select(f => f.F).ToList();
+        Try(() => Services.NumberLogos.ExportFonts(fonts, folder, Style), $"Exported {fonts.Count} number-font PNGs (FONT_ID.png) to {folder}.");
+    }
+
+    [RelayCommand]
     private void OpenUserArtFolder() => Try(() => Process.Start(new ProcessStartInfo(Services.Paths.UserArtDir) { UseShellExecute = true }));
+
+    [RelayCommand]
+    private void OpenFontArtFolder()
+    {
+        Directory.CreateDirectory(Services.NumberLogos.UserFontArtDir);
+        Try(() => Process.Start(new ProcessStartInfo(Services.NumberLogos.UserFontArtDir) { UseShellExecute = true }));
+    }
+
+    // ------------------------------------------------------------------ season number check (quick assign)
+
+    [RelayCommand]
+    private void ApplyRosterPairing(RosterPairingVm? row)
+    {
+        if (row?.QuickChoice.Suggestion is not { } q || Season is not { } season) return;
+        if (Try(() => ApplyPairing(season, row.P, q), $"{row.P.DisplayName}: {q.Label}.")) FillRosterChecks();
+    }
+
+    [RelayCommand]
+    private void ApplyAllRosterPairings()
+    {
+        if (Season is not { } season) return;
+        var rows = RosterChecks.Where(r => r.NeedsAttention).ToList();
+        var n = 0;
+        foreach (var r in rows)
+        {
+            var q = r.QuickChoice.Suggestion ?? (r.QuickOptions.Count > 1 ? r.QuickOptions[1].Suggestion : null);
+            if (q is null) continue;
+            if (Try(() => ApplyPairing(season, r.P, q))) n++;
+        }
+        Status = $"Applied {n} number-database pairing(s); standings recalculated.";
+        FillRosterChecks();
+    }
+
+    private void ApplyPairing(Season season, Participant p, PairingSuggestion q)
+    {
+        var why = $"Quick assign from the {season.Year} {SeriesInfo.ShortName(season.Series)} number database ({q.Label})";
+        if (q.Kind == PairingKind.DriversNumber)
+        {
+            Seasons.UpdateParticipant(p with { DefaultCarNumber = q.CarNumber, Team = q.Team ?? p.Team }, why);
+            return;
+        }
+        // "this number is X": the roster entry becomes X; the old name stays as an alias for imports
+        Seasons.UpdateParticipant(p with { DisplayName = q.DriverName, Team = q.Team ?? p.Team, DefaultCarNumber = q.CarNumber }, why);
+        if (DriverNames.Normalize(p.DisplayName) != DriverNames.Normalize(q.DriverName)) Seasons.AddAlias(p.DriverId, p.DisplayName);
+    }
 }
 
 // =====================================================================================  Rules Studio

@@ -1,3 +1,4 @@
+using NR2003.SeasonManager.Infrastructure.Catalog;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -91,6 +92,11 @@ public sealed partial class DashboardViewModel(MainViewModel main) : PageViewMod
             Alerts.Add($"Race {p.RaceIndex} is PROVISIONAL: {string.Join(" ", p.ProvisionalReasons)}");
         var review = Main.Participants.Count(p => p.Eligibility == EligibilityStatus.NeedsReview);
         if (review > 0) Alerts.Add($"{review} driver(s) need an eligibility decision (Driver Profiles).");
+        if (Season is { } season)
+        {
+            var conflicts = Main.Participants.Count(p => Services.Catalog.Check(season.Series, season.Year, p.DisplayName, p.DefaultCarNumber, p.Team).NeedsAttention);
+            if (conflicts > 0) Alerts.Add($"{conflicts} roster driver(s) pair a name and number differently from the {season.Year} number database — quick assign them in Drivers & Numbers › Season number check.");
+        }
         foreach (var wmsg in r.Warnings) Alerts.Add(wmsg);
     }
 

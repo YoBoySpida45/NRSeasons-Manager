@@ -88,7 +88,23 @@ adaptations*.
 
 ## 5. Historical driver-number data
 
-* **Race-by-race source:** nascaR.data (Kyle Grealis et al.), https://kylegrealis.github.io/nascaR.data/ and
+* **Primary source — number database:** `data/numbers/nascar_number_driver_seasons_2006-2026.csv` (5,667 rows:
+  series, year, number, font id, driver, main or relief/part-time role, starts in the car, team, team group,
+  manufacturer) and `data/numbers/nascar_number_fonts_2006-2026.csv` (719 *number fonts*: one team's number look
+  for a span of seasons, with its main and relief drivers), supplied by the project owner. These decide which
+  driver ran which number for which team in a season, and which number art that car uses. The CSV's
+  "O'Reilly" series label is used for every Busch / Nationwide / Xfinity / O'Reilly season.
+* **Number art:** every driver of a car shares the art of its number font. 11 fonts list a transparent team
+  cutout (whatthelogo.com); each cutout is used only for the seasons it fits — the era of the driver its style
+  notes name, narrowed by an explicit "fits 2006–2007" — and generated art is used for the font's other
+  seasons. Three source images held several variants; the first variant was cropped out. All other fonts use
+  ORIGINAL generated numerals in the team's accent colour. Your own PNG (per font or per driver) always wins.
+* **Quick assign:** when a driver name and car number disagree with the number database for that series and
+  season (an import row, or a roster entry), the app offers the pairings the data supports: the number the
+  driver ran that year, or the driver who ran that number. The team decides between them (a team that matches
+  the number's car points to that car's driver; otherwise the driver's own number is preferred). Nothing is
+  changed until you choose; every change is audited.
+* **Race-by-race source (supplementary):** nascaR.data (Kyle Grealis et al.), https://kylegrealis.github.io/nascaR.data/ and
   https://kylegrealis.github.io/nascaR.data/articles/ingesting-nascar-data.html — Cup, NXS and Truck result
   files, downloaded 2026-12-04. The package is GPL-3.0 and its data is "scraped with permission from
   DriverAverages.com". The app redistributes only a derived subset (series, season, race, car number, driver,
@@ -100,9 +116,11 @@ adaptations*.
   `data/catalog/seed_discrepancies.csv`; the full reconciliation is in `docs/CATALOG_REPORT.md`.
 * **Aliases:** `data/catalog/aliases.csv` maps name variants across sources (e.g. "Darrell Wallace Jr." →
   Bubba Wallace, "Gio Ruggiero" → Giovanni Ruggiero).
-* **Coverage:** every Cup, NXS and Truck race 2007–2026 (60 of 60 series-seasons; 72,139 result rows,
-  925 drivers, 8,294 driver–number–season associations). A driver who changed numbers mid-season gets one
-  association per number, with the races it was used in.
+* **Coverage:** the number database covers 2006–2026 for all three series. Race data adds every Cup, NXS and
+  Truck race 2007–2026 (72,139 result rows): it supplies the races each pairing covers and 3,082 further
+  pairings the number database does not list (shown as "Race data only"). 12 drivers that the two sources
+  spell differently are merged under the number-database spelling (`data/numbers/name_aliases.csv`). Details:
+  `docs/NUMBER_DATABASE_REPORT.md`.
 
 ## 6. Locked historical presets
 Every value below is read from `RulesPresets` at generation time. The SHA-256 is the hash stored in each season's rules snapshot; Rules Audit compares the two.

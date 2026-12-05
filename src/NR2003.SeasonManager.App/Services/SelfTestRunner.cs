@@ -112,6 +112,29 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
                 await Settle();
                 await Shot(dir, $"{++n:D2}-Import-preview");
                 if (imp.Error is not null) _failures.Add("Import wizard: " + imp.Error);
+
+                // quick assign on the import Drivers step (number database pairing), then leave the import uncommitted
+                imp.Step = 3;
+                imp.ApplySuggestedPairingsCommand.Execute(null);
+                await Settle();
+                await Shot(dir, $"{++n:D2}-Import-quick-assign");
+                imp.KeepAllAsExportedCommand.Execute(null);
+                imp.RestartCommand.Execute(null);
+
+                // Drivers & Numbers: number fonts and the season number check (quick assign for the roster)
+                vm.Navigate("Numbers");
+                var nums = (DriversNumbersViewModel)vm.CurrentPage!;
+                nums.TabIndex = 1;
+                nums.SelectedFont = nums.Fonts.FirstOrDefault(f => f.F.HasCutout) ?? nums.SelectedFont;
+                await Settle();
+                await Shot(dir, $"{++n:D2}-Numbers-fonts");
+                nums.TabIndex = 2;
+                nums.ShowAllRoster = true;
+                await Settle();
+                await Shot(dir, $"{++n:D2}-Numbers-season-check");
+                if (nums.RosterChecks.Count == 0) _failures.Add("Season number check listed no drivers for the 2016 Cup demo.");
+                nums.ShowAllRoster = false;
+                nums.TabIndex = 0;
             }
         }
         catch (Exception ex)

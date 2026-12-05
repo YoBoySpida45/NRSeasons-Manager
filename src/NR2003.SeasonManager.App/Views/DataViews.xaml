@@ -4,52 +4,48 @@
 
     <!-- ============================================================ drivers & numbers -->
     <DataTemplate DataType="{x:Type vm:DriversNumbersViewModel}">
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="14" />
-                <ColumnDefinition Width="330" />
-            </Grid.ColumnDefinitions>
-            <DockPanel>
-                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <ComboBox ItemsSource="{Binding SeriesOptions}" SelectedItem="{Binding Series}" Width="120" AutomationProperties.Name="Series" />
-                    <ComboBox ItemsSource="{Binding YearOptions}" SelectedItem="{Binding Year}" Width="90" Margin="8,0,0,0" AutomationProperties.Name="Year" />
-                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="8,0,0,0" ToolTip="Search driver, number or team" AutomationProperties.Name="Search catalog" />
-                    <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" Width="110" Margin="8,0,0,0" ToolTip="Number art style" AutomationProperties.Name="Number style" />
-                </WrapPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding StatsText}" Style="{StaticResource Caption}" Margin="0,0,0,8" TextWrapping="Wrap" />
-                <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" RowHeight="40">
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Number" Width="78" SortMemberPath="A.CarNumber">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Image Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="32" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Driver" Binding="{Binding Driver}" Width="200" />
-                        <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="54" />
-                        <DataGridTextColumn Header="Races" Binding="{Binding Races}" Width="90" />
-                        <DataGridTextColumn Header="Span" Binding="{Binding RaceSpan}" Width="80" />
-                        <DataGridTextColumn Header="Team" Binding="{Binding Team}" Width="*" ElementStyle="{StaticResource CellWrap}" />
-                        <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="170" />
-                        <DataGridTemplateColumn Header="Art" Width="60">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="yours" Foreground="{StaticResource Green}" VerticalAlignment="Center" Visibility="{Binding UserArt, Converter={StaticResource Vis}}" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Selected.Driver, FallbackValue=Select a driver}" Style="{StaticResource H2}" />
-                            <TextBlock Text="Transparent PNG previews (checked background shows the alpha)" Style="{StaticResource Caption}" Margin="0,0,0,8" />
-                            <Border CornerRadius="8" Padding="8">
+        <DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <ComboBox ItemsSource="{Binding SeriesOptions}" SelectedItem="{Binding Series}" Width="120" AutomationProperties.Name="Series" />
+                <ComboBox ItemsSource="{Binding YearOptions}" SelectedItem="{Binding Year}" Width="90" Margin="8,0,0,0" AutomationProperties.Name="Year" />
+                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="8,0,0,0" ToolTip="Search driver, number or team" AutomationProperties.Name="Search catalog" />
+                <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" Width="110" Margin="8,0,0,0" ToolTip="Style of generated number art (team cutouts and your own art are always used as they are)" AutomationProperties.Name="Number style" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding StatsText}" Style="{StaticResource Caption}" Margin="0,0,0,8" TextWrapping="Wrap" />
+            <TabControl SelectedIndex="{Binding TabIndex}">
+                <!-- ================= drivers by season -->
+                <TabItem Header="Drivers by season">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="330" />
+                        </Grid.ColumnDefinitions>
+                        <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" RowHeight="40">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Number" Width="78" SortMemberPath="A.CarNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Image Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="32" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Driver" Binding="{Binding Driver}" Width="170" ElementStyle="{StaticResource CellWrap}" />
+                                <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="50" />
+                                <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="90" />
+                                <DataGridTextColumn Header="Team" Binding="{Binding Team}" Width="*" MinWidth="120" ElementStyle="{StaticResource CellWrap}" />
+                                <DataGridTextColumn Header="Races" Binding="{Binding Races}" Width="90" />
+                                <DataGridTextColumn Header="Art" Binding="{Binding ArtSource}" Width="100" ElementStyle="{StaticResource CellWrap}" />
+                                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" ElementStyle="{StaticResource CellWrap}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Selected.Driver, FallbackValue=Select a driver}" Style="{StaticResource H2}" />
+                                        <TextBlock Text="{Binding Selected.Font}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                                        <Border CornerRadius="8" Padding="8" Margin="0,8,0,0">
                                 <Border.Background>
                                     <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
                                         <DrawingBrush.Drawing>
@@ -60,44 +56,198 @@
                                         </DrawingBrush.Drawing>
                                     </DrawingBrush>
                                 </Border.Background>
-                                <UniformGrid Columns="3">
-                                    <StackPanel>
-                                        <Image Source="{Binding PreviewClassic, Converter={StaticResource Img}}" Height="56" />
-                                        <TextBlock Text="Classic" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                                            <Image Source="{Binding PreviewResolved, Converter={StaticResource Img}}" Height="96" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <TextBlock Text="{Binding ArtDescription}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                                        <TextBlock Text="Generated styles (used when no cutout or art of yours exists)" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                        <Border CornerRadius="8" Padding="6">
+                                <Border.Background>
+                                    <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
+                                        <DrawingBrush.Drawing>
+                                            <DrawingGroup>
+                                                <GeometryDrawing Brush="#22385F" Geometry="M0,0 H16 V16 H0Z" />
+                                                <GeometryDrawing Brush="#2C4670" Geometry="M0,0 H8 V8 H0Z M8,8 H16 V16 H8Z" />
+                                            </DrawingGroup>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Border.Background>
+                                            <UniformGrid Columns="3">
+                                                <StackPanel>
+                                                    <Image Source="{Binding PreviewClassic, Converter={StaticResource Img}}" Height="40" />
+                                                    <TextBlock Text="Classic" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <Image Source="{Binding PreviewSpeed, Converter={StaticResource Img}}" Height="40" />
+                                                    <TextBlock Text="Speed" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <Image Source="{Binding PreviewOutline, Converter={StaticResource Img}}" Height="40" />
+                                                    <TextBlock Text="Outline" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                                                </StackPanel>
+                                            </UniformGrid>
+                                        </Border>
+                                        <TextBlock Text="{Binding NumberHistory}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,10,0,0" />
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Content="My art for this driver…" Command="{Binding InstallArtCommand}" Margin="0,0,6,6" ToolTip="Your PNG for this driver, number and season only" />
+                                            <Button Content="My art for the whole font…" Command="{Binding InstallFontArtCommand}" Margin="0,0,6,6" ToolTip="Your PNG for every driver of this car in the font's seasons" />
+                                            <Button Content="Remove driver art" Style="{StaticResource Ghost}" Command="{Binding RemoveArtCommand}" Margin="0,0,6,6" />
+                                        </WrapPanel>
                                     </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}">
                                     <StackPanel>
-                                        <Image Source="{Binding PreviewSpeed, Converter={StaticResource Img}}" Height="56" />
-                                        <TextBlock Text="Speed" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Batch export" Style="{StaticResource H2}" />
+                                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Text="Writes the number art of every driver of this series and year as series/year/driver/number.png. Existing files are kept." />
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Style="{StaticResource Primary}" Content="Export PNGs…" Command="{Binding ExportSeasonCommand}" Margin="0,0,6,6" />
+                                            <Button Content="Open my art folder" Command="{Binding OpenUserArtFolderCommand}" Margin="0,0,6,6" />
+                                        </WrapPanel>
                                     </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </TabItem>
+
+                <!-- ================= number fonts -->
+                <TabItem Header="Number fonts">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="330" />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Top" Content="All seasons (not just the selected year)" IsChecked="{Binding FontsAllYears}" Margin="0,0,0,8" />
+                            <DataGrid ItemsSource="{Binding Fonts}" SelectedItem="{Binding SelectedFont}" RowHeight="44">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Art" Width="84">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Image Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="36" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="50" />
+                                    <DataGridTextColumn Header="Font" Binding="{Binding Label}" Width="240" ElementStyle="{StaticResource CellWrap}" />
+                                    <DataGridTextColumn Header="Main drivers" Binding="{Binding Drivers}" Width="*" MinWidth="140" ElementStyle="{StaticResource CellWrap}" />
+                                    <DataGridTextColumn Header="Art" Binding="{Binding ArtSource}" Width="100" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource Card}">
                                     <StackPanel>
-                                        <Image Source="{Binding PreviewOutline, Converter={StaticResource Img}}" Height="56" />
-                                        <TextBlock Text="Outline" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding SelectedFont.Label, FallbackValue=Select a font}" Style="{StaticResource H2}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding SelectedFont.F.FontId}" Style="{StaticResource Caption}" />
+                                        <Border CornerRadius="8" Padding="8" Margin="0,8,0,0">
+                                <Border.Background>
+                                    <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
+                                        <DrawingBrush.Drawing>
+                                            <DrawingGroup>
+                                                <GeometryDrawing Brush="#22385F" Geometry="M0,0 H16 V16 H0Z" />
+                                                <GeometryDrawing Brush="#2C4670" Geometry="M0,0 H8 V8 H0Z M8,8 H16 V16 H8Z" />
+                                            </DrawingGroup>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Border.Background>
+                                            <Image Source="{Binding SelectedFont.ArtPath, Converter={StaticResource Img}}" Height="110" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <TextBlock Text="{Binding SelectedFont.ArtSource}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding SelectedFont.CutoutText}" Style="{StaticResource Caption}" Foreground="{StaticResource Accent}" />
+                                        <TextBlock Text="{Binding SelectedFont.Team}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding SelectedFont.Manufacturers}" Style="{StaticResource Caption}" />
+                                        <TextBlock Text="{Binding SelectedFont.Drivers}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <TextBlock Text="{Binding SelectedFont.F.ReliefDrivers}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding SelectedFont.F.StyleNotes}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <TextBlock Text="{Binding SelectedFont.F.CutoutUrl}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Content="Use my artwork…" Style="{StaticResource Primary}" Command="{Binding InstallFontArtCommand}" Margin="0,0,6,6" ToolTip="Your PNG for every driver of this car in the font's seasons" />
+                                            <Button Content="Remove mine" Style="{StaticResource Ghost}" Command="{Binding RemoveFontArtCommand}" Margin="0,0,6,6" />
+                                        </WrapPanel>
                                     </StackPanel>
-                                </UniformGrid>
-                            </Border>
-                            <TextBlock Text="{Binding NumberHistory}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding Selected.A.SourceUrl}" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,6,0,0" />
-                            <WrapPanel Margin="0,10,0,0">
-                                <Button Content="Use my artwork…" Command="{Binding InstallArtCommand}" Margin="0,0,6,6" />
-                                <Button Content="Revert to generated" Style="{StaticResource Ghost}" Command="{Binding RemoveArtCommand}" Margin="0,0,6,6" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="Batch export" Style="{StaticResource H2}" />
-                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Text="Writes one transparent PNG per driver-number association for this series and year, as series/year/driver/number.png. Existing files are kept." />
-                            <WrapPanel Margin="0,10,0,0">
-                                <Button Style="{StaticResource Primary}" Content="Export PNGs…" Command="{Binding ExportSeasonCommand}" Margin="0,0,6,6" />
-                                <Button Content="Open my art folder" Command="{Binding OpenUserArtFolderCommand}" Margin="0,0,6,6" />
-                            </WrapPanel>
-                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                       Text="Generated numbers are original typography, not team or sponsor artwork. Drop licensed art you own into the art folder (or use 'Use my artwork') to override them." />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
+                                </Border>
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="Export fonts" Style="{StaticResource H2}" />
+                                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Text="One transparent PNG per listed font (FONT_ID.png): team cutouts where the database has one, otherwise generated art. Drop your own FONT_ID.png into the font art folder to replace any of them." />
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Content="Export fonts…" Command="{Binding ExportFontsCommand}" Margin="0,0,6,6" />
+                                            <Button Content="Open font art folder" Command="{Binding OpenFontArtFolderCommand}" Margin="0,0,6,6" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </TabItem>
+
+                <!-- ================= season number check / quick assign -->
+                <TabItem Header="Season number check">
+                    <DockPanel Margin="0,8,0,0">
+                        <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="0,0,0,8">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasSeasonForCheck, Converter={StaticResource Vis}}">
+                                    <CheckBox Content="Show every driver" IsChecked="{Binding ShowAllRoster}" VerticalAlignment="Center" Margin="12,0,12,0" />
+                                    <Button Content="Apply all suggested" Style="{StaticResource Primary}" Command="{Binding ApplyAllRosterPairingsCommand}"
+                                            ToolTip="Give every flagged driver the number database's best pairing for this driver, team and year" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding RosterSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   Text="Each roster driver's name, number and team are checked against the season's number database. Quick assign either gives the driver the number they ran that year, or makes the entry the driver who ran that number (the old name is kept as an import alias). Changes are audited and standings are recalculated." />
+                        <DataGrid ItemsSource="{Binding RosterChecks}" RowHeight="44" IsReadOnly="False">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Art" Width="70">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Image Source="{Binding ArtPath, Converter={StaticResource Img}}" Height="32" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Driver" Binding="{Binding Driver}" Width="170" IsReadOnly="True" ElementStyle="{StaticResource CellWrap}" />
+                                <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="50" IsReadOnly="True" />
+                                <DataGridTextColumn Header="Team" Binding="{Binding Team}" Width="160" IsReadOnly="True" ElementStyle="{StaticResource CellWrap}" />
+                                <DataGridTemplateColumn Header="Number check" Width="*" MinWidth="180">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock x:Name="T" Text="{Binding Text}" ToolTip="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34" FontSize="11"
+                                                       VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding State}" Value="ok"><Setter TargetName="T" Property="Foreground" Value="{StaticResource Green}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="warn"><Setter TargetName="T" Property="Foreground" Value="{StaticResource Amber}" /></DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Quick assign" Width="300">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Visibility="{Binding HasQuickOptions, Converter={StaticResource Vis}}">
+                                                <Button DockPanel.Dock="Right" Content="Apply" Margin="6,0,0,0" Padding="10,2"
+                                                        Command="{Binding DataContext.ApplyRosterPairingCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                                <ComboBox ItemsSource="{Binding QuickOptions}" SelectedItem="{Binding QuickChoice, UpdateSourceTrigger=PropertyChanged}" MinHeight="28" AutomationProperties.Name="Quick assign">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Label}" />
+                                                                <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{StaticResource TextSecondary}" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
     </DataTemplate>
 
     <!-- ============================================================ rules studio -->

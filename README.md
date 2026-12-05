@@ -26,7 +26,7 @@ To uninstall, delete the folder. Your seasons are stored separately (see *Where 
 |---|---|
 | `NR2003SeasonManager.exe` | The application (single file, includes .NET 10, SQLite and the driver-number catalog). |
 | `SeriesLogos/` | Series logos (PNG) plus `manifest.json` with each logo's source and licence. Replace any PNG to customise. Copies are also embedded in the exe as a fallback. |
-| `Assets/NumberLogos/` | 8,294 pre-rendered transparent driver-number PNGs (`series/year/driver-slug/number.png`). Missing ones are generated on demand. |
+| `Assets/NumberFonts/` | One transparent PNG per number font (719, `FONT_ID.png`): 11 team number cutouts plus generated art, the fonts CSV and a README. |
 | `SHA256SUMS.txt` | Checksum of the exe. |
 | `README.md`, `RULES_AND_SOURCES.md` | This guide and the rules/data source reference. |
 
@@ -38,9 +38,10 @@ To uninstall, delete the folder. Your seasons are stored separately (see *Where 
 2. Race in NR2003. When it writes the race's HTML export, the app (if the folder watcher is on) offers it
    straight away; otherwise use **Import Results** and browse to the `.htm/.html` file.
 3. The **Import** wizard shows: the race it will fill, the file and its SHA-256, parse confidence, driver
-   matching (exact, alias, catalog number, or *needs review*), anything the export doesn't contain (stage
-   results, fastest lap) for you to enter or leave as *provisional*, then a full points preview. Nothing is
-   saved until you commit. Importing the same file twice is detected and ignored.
+   matching (exact, alias, catalog number, or *needs review*), a **number check** of every name + number
+   against that season's number database with a **Quick assign** menu (see below), anything the export
+   doesn't contain (stage results, fastest lap) for you to enter or leave as *provisional*, then a full points
+   preview. Nothing is saved until you commit. Importing the same file twice is detected and ignored.
 4. **Standings**, **Chase / Playoffs**, **Race Center** and **Driver Profiles** update immediately.
    Corrections (DQ, penalties, bonus points, eligibility, fastest lap) are saved as new revisions with your
    reason; older revisions can be re-activated.
@@ -58,7 +59,10 @@ smallest supported window (1084×660 client area). For example:
 [Standings](docs/screenshots/1366x768/05-Standings.png),
 [Chase](docs/screenshots/1366x768/06-Chase.png),
 [Race Center](docs/screenshots/1366x768/07-Race.png),
-[Import preview](docs/screenshots/1366x768/34-Import-preview.png).
+[Import preview](docs/screenshots/1366x768/34-Import-preview.png),
+[Import quick assign](docs/screenshots/1366x768/35-Import-quick-assign.png),
+[Number fonts](docs/screenshots/1366x768/36-Numbers-fonts.png),
+[Season number check](docs/screenshots/1366x768/37-Numbers-season-check.png).
 
 | Screen | What it does |
 |---|---|
@@ -70,7 +74,7 @@ smallest supported window (1084×660 client area). For example:
 | Chase / Playoffs | Field/seeding (projected or locked), each round with advance/eliminate status, champion explanation. |
 | Race Center | Per-race scoring breakdown, corrections, revisions and the stored source HTML. |
 | Driver Profiles | Per-driver stats, race log, aliases, eligibility, career numbers and number art. |
-| Drivers & Numbers | The 2007–2026 driver-number catalog with transparent PNG previews and batch export. |
+| Drivers & Numbers | *Drivers by season* (2006–2026 driver, number, team, role, art), *Number fonts* (every team number look with its art; use your own PNG per font) and *Season number check* (quick assign for the open season's roster). |
 | Rules Studio | All presets in detail; clone to an editable custom ruleset; apply to a season. |
 | Rules Audit | Rules-snapshot integrity (SHA-256), calculation trail and change log. |
 | History | All your seasons, champions and career totals. |
@@ -85,15 +89,34 @@ edited; each season stores a hashed snapshot of its rules. Details, NR2003 adapt
 
 ## Driver numbers and art
 
-The catalog covers every Cup, Xfinity and Truck race from 2007 to 2026 (72,139 result rows, 925 drivers,
-8,294 driver–number–season associations) and was merged with the supplied researched seed
-(`data/seed/nr2003_driver_number_seed.csv`; all 230 seed rows were confirmed by race data, 18 of them with
-additional numbers the driver also ran). See [docs/CATALOG_REPORT.md](docs/CATALOG_REPORT.md).
+The driver / team / number database is your researched data in `data/numbers/`:
+`nascar_number_driver_seasons_2006-2026.csv` (5,667 driver-season rows with team, role and starts) and
+`nascar_number_fonts_2006-2026.csv` (719 *number fonts*: one team's number look for a span of seasons). It is
+the primary reference; race-by-race data for 2007–2026 adds the races each pairing covers and pairings the
+database does not list (shown as *Race data only*). See [docs/NUMBER_DATABASE_REPORT.md](docs/NUMBER_DATABASE_REPORT.md).
 
-Number art is original typography generated by the app (three styles: Classic, Speed, Outline) as
-transparent RGBA PNGs. It is **not** team or sponsor artwork. To use licensed art you own, pick
-*Use my artwork…* on a driver, or drop a PNG into
-`%LOCALAPPDATA%\NR2003SeasonManager\UserNumberArt\<series>\<year>\<driver-slug>\<number>.png`.
+**Number art follows the number font**, so every driver of a car shares it:
+
+1. your PNG for that driver/number/season, then
+2. your PNG for the font (`%LOCALAPPDATA%\NR2003SeasonManager\UserNumberArt\Fonts\<FONT_ID>.png`, or
+   *Drivers & Numbers › Number fonts › Use my artwork…*), then
+3. the font's transparent **team cutout** (11 fonts list one), used only for the seasons it fits (e.g. the
+   yellow Lowe's #48 for Jimmie Johnson 2006–2020, the Kenseth-era #17 for 2006–2012), then
+4. generated art in the team's accent colour (original numerals, not team artwork; style in Settings).
+
+### Quick assign (name and number don't match)
+
+When an export row or a roster entry pairs a driver and number differently from the number database for that
+series and year, the app flags it and offers a **Quick assign** menu:
+
+* **Use #N for Driver** — the driver keeps their name and gets the number (and team) they ran that season;
+* **#N is Driver** — the row/entry becomes the driver who ran that number that season (the old name is kept as
+  an import alias).
+
+The team decides which is suggested first: if the team matches the number's car, that car's driver is
+suggested; otherwise the driver's own number. Use it per row, or *Apply suggested pairings* for all rows, in
+the import wizard's Drivers step, and in *Drivers & Numbers › Season number check* for an existing season.
+The Dashboard lists how many roster drivers need it. Every change is audited and standings are recalculated.
 
 ## Where your data lives
 
@@ -105,7 +128,7 @@ transparent RGBA PNGs. It is **not** team or sponsor artwork. To use licensed ar
 | `settings.json` | Window position, folders and preferences. |
 | `Seasons\<id>\` | Byte-identical copies of every imported HTML file. |
 | `NumberLogos\` | Generated number-art cache (safe to delete). |
-| `UserNumberArt\` | Your own number artwork overrides. |
+| `UserNumberArt\` | Your own number artwork: `Fonts\<FONT_ID>.png` per number font, `<series>\<year>\<driver>\<number>.png` per driver. |
 | `Logs\app.log` | Diagnostics log. |
 
 Back up with *Settings → Back up database…* (a consistent SQLite copy), or copy the whole folder while the
@@ -121,8 +144,8 @@ dotnet test tests/NR2003.SeasonManager.Tests
 pwsh ./build-release.ps1 -Screenshots     # test, publish dist/win-x64, number art, self-test, zip
 ```
 
-`build-release.ps1` publishes a self-contained, compressed single-file exe to `dist/win-x64`, generates the
-bundled number PNGs, launches the exe with `--smoke` (it seeds the synthetic demo seasons, opens every
+`build-release.ps1` publishes a self-contained, compressed single-file exe to `dist/win-x64`, writes the
+number-font PNGs (`Assets/NumberFonts`), launches the exe with `--smoke` (it seeds the synthetic demo seasons, opens every
 screen and wizard step, and fails on any screen or data-binding error), optionally captures screenshots at
 1366×768 and 1920×1080 (`--screenshots DIR`), and writes checksums and `dist/release-info.json`.
 The `windows-release` GitHub Actions workflow runs the same script on `windows-latest` on every push.

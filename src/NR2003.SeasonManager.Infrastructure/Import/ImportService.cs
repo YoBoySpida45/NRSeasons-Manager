@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using NR2003.SeasonManager.Core.Calculation;
 using NR2003.SeasonManager.Core.Domain;
+using NR2003.SeasonManager.Infrastructure.Catalog;
 using NR2003.SeasonManager.Infrastructure.Persistence;
 using NR2003.SeasonManager.Infrastructure.Seasons;
 
@@ -33,6 +34,8 @@ public sealed record ImportRowPreview
     public required DriverMatch Match { get; init; }
     public Guid PreviewDriverId { get; init; }
     public DriverRaceScore? PreviewScore { get; init; }
+    /// <summary>Driver name + car number (+ team) checked against the number database for the season.</summary>
+    public PairingCheck? Pairing { get; init; }
 }
 
 public sealed record ImportPreview
@@ -77,6 +80,12 @@ public sealed record RowDecision
     public bool Disqualified { get; init; }
     public bool? EligibleOverride { get; init; }
     public string? EligibilityReason { get; init; }
+    /// <summary>Quick assign: record this row as this driver (number-database spelling), matched to the roster or added.</summary>
+    public string? PairDriverName { get; init; }
+    /// <summary>Quick assign: the car number to record (the number the driver ran that season).</summary>
+    public string? PairCarNumber { get; init; }
+    /// <summary>Quick assign: team for the driver's season roster entry.</summary>
+    public string? PairTeam { get; init; }
 }
 
 public sealed record ImportDecisions
@@ -196,7 +205,9 @@ public sealed class ImportService
             var match = matcher.Match(row.DriverName, row.CarNumber, ev.RaceIndex);
             var id = match.Best.DriverId ?? DeterministicTempId(row.RowNumber);
             if (match.Best.DriverId is null) tempIds[row.RowNumber] = id;
-            rows.Add(new ImportRowPreview { Row = row, Match = match, PreviewDriverId = id });
+            var rosterDriver = match.Best.DriverId is Guid mid ? roster.FirstOrDefault(p => p.DriverId == mid) : null;
+            var pairing = _seasons.Catalog.Check(season.Series, season.Year, match.Best.Kind == MatchKind.New ? row.DriverName : match.Best.DisplayName, row.CarNumber, row.Team ?? rosterDriver?.Team ?? match.Best.Team);
+            rows.Add(new ImportRowPreview { Row = row, Match = match, PreviewDriverId = id, Pairing = pairing });
             warnings.AddRange(match.Warnings.Select(w => $"Row {row.RowNumber}: {w}"));
             if (match.NeedsReview) warnings.Add($"Row {row.RowNumber}: '{row.DriverName}' needs review ({match.Best.Reason}).");
         }
@@ -315,7 +326,25 @@ public sealed class ImportService
             {
                 decisions.Rows.TryGetValue(r.Row.RowNumber, out var d);
                 Guid driverId;
-                if (d?.MapToDriverId is Guid mapped && roster.Any(p => p.DriverId == mapped))
+                var carNumber = string.IsNullOrWhiteSpace(d?.PairCarNumber) ? r.Row.CarNumber : DriverNames.CarNumber(d.PairCarNumber);
+                var pairKey = string.IsNullOrWhiteSpace(d?.PairDriverName) ? null : _seasons.Catalog.KeyFor(d.PairDriverName);
+                if (d is not null && pairKey is not null && d.MapToDriverId is null)
+                {
+                    // quick assign: pair the row with the number-database driver for this number / team / season
+                    var existing = roster.FirstOrDefault(p => p.DriverKey == pairKey);
+                    if (existing is null)
+                    {
+                        existing = _seasons.InsertParticipant(c, tx, preview.SeasonId, season.Series, d.PairDriverName!, carNumber, d.PairTeam ?? r.Row.Team, decisions.NewDriverEligibility);
+                        roster.Add(existing);
+                        SeasonService.Audit(c, tx, preview.SeasonId, "Roster", "season_participant", existing.Id.ToString(), null, $"{existing.DisplayName} #{carNumber}",
+                            $"Added by quick assign during import of race {preview.RaceIndex}: the export's '{r.Row.DriverName}' #{r.Row.CarNumber} paired with the {season.Year} number database.");
+                    }
+                    driverId = existing.DriverId;
+                    if (DriverNames.Normalize(r.Row.DriverName) != DriverNames.Normalize(existing.DisplayName))
+                        SeasonService.AddAlias(c, tx, driverId, r.Row.DriverName, "quick-assign");
+                    PairParticipant(c, tx, preview, existing, carNumber, d.PairTeam, r.Row);
+                }
+                else if (d?.MapToDriverId is Guid mapped && roster.Any(p => p.DriverId == mapped))
                 {
                     driverId = mapped;
                     SeasonService.AddAlias(c, tx, driverId, r.Row.DriverName, "import-mapping");
@@ -336,15 +365,17 @@ public sealed class ImportService
                     SeasonService.Audit(c, tx, preview.SeasonId, "Roster", "season_participant", p.Id.ToString(), null, $"{p.DisplayName} #{r.Row.CarNumber}", $"Added from import of race {preview.RaceIndex} ({r.Match.Best.Reason}); championship eligibility: {SeasonService.EligibilityCode(decisions.NewDriverEligibility)}.");
                 }
                 if (!used.Add(driverId)) throw new ImportException($"Two rows were mapped to the same driver ({r.Row.DriverName}). Nothing was imported.");
+                if (pairKey is null && d?.PairCarNumber is { Length: > 0 } && roster.FirstOrDefault(p => p.DriverId == driverId) is { } paired)
+                    PairParticipant(c, tx, preview, paired, carNumber, d.PairTeam, r.Row);
 
                 var userTouched = d is not null && (d.Stage1Position.HasValue || d.Stage2Position.HasValue || d.FastestLap || d.LedLap.HasValue || d.MostLapsLed.HasValue || d.Disqualified || d.EligibleOverride.HasValue);
                 Database.Exec(c, tx, @"INSERT INTO race_result(id,revision_id,season_id,event_id,driver_id,car_number,raw_driver_name,finish_position,start_position,laps_completed,laps_led,status,stage1_position,stage2_position,fastest_lap,disqualified,led_lap_override,most_led_override,eligible_override,eligibility_reason,data_origin,raw_cells_json)
                     VALUES ($id,$rv,$s,$e,$d,$c,$rn,$fp,$sp,$lc,$ll,$st,$s1,$s2,$fl,$dq,$lo,$mo,$eo,$er,$o,$raw)",
-                    ("$id", Guid.NewGuid()), ("$rv", revisionId), ("$s", preview.SeasonId), ("$e", preview.EventId), ("$d", driverId), ("$c", r.Row.CarNumber), ("$rn", r.Row.DriverName),
+                    ("$id", Guid.NewGuid()), ("$rv", revisionId), ("$s", preview.SeasonId), ("$e", preview.EventId), ("$d", driverId), ("$c", carNumber), ("$rn", r.Row.DriverName),
                     ("$fp", r.Row.Position ?? 0), ("$sp", r.Row.StartPosition), ("$lc", r.Row.Laps), ("$ll", r.Row.LapsLed), ("$st", string.IsNullOrWhiteSpace(r.Row.Status) ? "Unknown" : r.Row.Status),
                     ("$s1", d?.Stage1Position), ("$s2", d?.Stage2Position), ("$fl", d?.FastestLap ?? false), ("$dq", d?.Disqualified ?? false),
                     ("$lo", d?.LedLap), ("$mo", d?.MostLapsLed), ("$eo", d?.EligibleOverride), ("$er", d?.EligibilityReason),
-                    ("$o", userTouched ? "imported+user" : "imported"), ("$raw", JsonSerializer.Serialize(r.Row.RawCells)));
+                    ("$o", userTouched || carNumber != r.Row.CarNumber || pairKey is not null ? "imported+user" : "imported"), ("$raw", JsonSerializer.Serialize(r.Row.RawCells)));
             }
             SeasonService.Audit(c, tx, preview.SeasonId, "Import", "scoring_revision", revisionId.ToString(), null, $"race {preview.RaceIndex} rev {revNo}",
                 $"Imported '{Path.GetFileName(preview.FilePath)}' (SHA-256 {preview.Sha256}, {preview.Rows.Count} rows, {preview.Parsed.FormatName}, confidence {preview.Parsed.Confidence:P0}). Mode: {decisions.Mode}. {decisions.Reason}");
@@ -355,6 +386,16 @@ public sealed class ImportService
         if (result.Races.FirstOrDefault(r => r.EventId == preview.EventId) is { Provisional: true } sheet)
             messages.AddRange(sheet.ProvisionalReasons);
         return new ImportCommitResult(revisionId, fileId, revNo, result, messages);
+    }
+
+    /// <summary>Quick assign: the season roster entry takes the paired number and team (audited old → new).</summary>
+    private static void PairParticipant(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, ImportPreview preview, Participant p, string carNumber, string? team, ParsedResultRow row)
+    {
+        var newTeam = string.IsNullOrWhiteSpace(team) ? p.Team : team;
+        if (p.DefaultCarNumber == carNumber && p.Team == newTeam) return;
+        Database.Exec(c, tx, "UPDATE season_participant SET default_car_number=$c, team=$t WHERE id=$id", ("$c", carNumber), ("$t", newTeam), ("$id", p.Id));
+        SeasonService.Audit(c, tx, preview.SeasonId, "Roster", "season_participant.number", p.Id.ToString(), $"#{p.DefaultCarNumber} {p.Team}", $"#{carNumber} {newTeam}",
+            $"Quick assign during import of race {preview.RaceIndex}: export row '{row.DriverName}' #{row.CarNumber} paired with {p.DisplayName} #{carNumber} from the number database.");
     }
 
     /// <summary>Applies user corrections as a NEW revision (the previous one is kept for audit), then recalculates.</summary>
