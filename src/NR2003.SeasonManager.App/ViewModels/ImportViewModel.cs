@@ -154,7 +154,9 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
     }
 
     partial void OnStepChanged(int value) => Raise();
-    partial void OnSelectedEventChanged(ScheduleEvent? value) { Raise(); _preview = null; }
+    // a reload (e.g. the SeasonChanged raised by Commit) clears and refills Events, passing through null and back to the
+    // same race: keep the preview unless the user really picked another race
+    partial void OnSelectedEventChanged(ScheduleEvent? value) { Raise(); if (value is not null && _preview?.EventId != value.Id) _preview = null; }
     partial void OnModeReplaceChanged(bool value) { if (value) ModeReassign = false; Raise(); }
     partial void OnModeReassignChanged(bool value) { if (value) ModeReplace = false; Raise(); }
 
@@ -431,20 +433,21 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
     [RelayCommand]
     private void Commit()
     {
-        if (Preview is null) return;
+        // committing raises SeasonChanged, which reloads this page while we are still in here: work from a local copy
+        if (Preview is not { } preview) return;
         Messages.Clear();
         ImportCommitResult? res = null;
-        if (Try(() => res = Services.Imports.Commit(Preview, BuildDecisions())))
+        if (Try(() => res = Services.Imports.Commit(preview, BuildDecisions())))
         {
             Committed = true;
-            var sheet = res!.Result.Races.FirstOrDefault(r => r.EventId == Preview.EventId);
-            DoneText = $"Race {Preview.RaceIndex} imported as revision {res.RevisionNumber}. " +
+            var sheet = res!.Result.Races.FirstOrDefault(r => r.EventId == preview.EventId);
+            DoneText = $"Race {preview.RaceIndex} imported as revision {res.RevisionNumber}. " +
                        (sheet?.WinnerId is Guid w ? $"Winner: {Main.DriverName(w)}. " : "") +
                        $"The championship was recalculated ({res.Result.CompletedRaces} races scored).";
             foreach (var m in res.Messages) Messages.Add(m);
             if (sheet?.Provisional == true) Messages.Insert(0, "This race is PROVISIONAL until the missing data is entered (Race Center).");
             Step = 7;
-            Main.SetStatus($"Imported race {Preview.RaceIndex}.");
+            Main.SetStatus($"Imported race {preview.RaceIndex}.");
         }
     }
 
