@@ -1,12 +1,12 @@
 {
   "product": "NR2003 Season Manager",
-  "version": "1.0.0+a30a7d9617fb81adb893f5e23239968c2fd11607",
-  "builtUtc": "2026-12-05T00:54:03.7515678Z",
-  "commit": "a30a7d9617fb81adb893f5e23239968c2fd11607",
+  "version": "1.0.0+f7aa6483d61d8c1ebc2a2f343ff45d45bbba36a7",
+  "builtUtc": "2026-12-05T00:57:29.7626498Z",
+  "commit": "f7aa6483d61d8c1ebc2a2f343ff45d45bbba36a7",
   "exe": "NR2003SeasonManager.exe",
-  "exeBytes": 70842458,
+  "exeBytes": 70842450,
   "exeMegabytes": 67.6,
-  "sha256": "debccfb0ad69799cbae5d39c4ef9c07cc25e05de99b5639cfcef388a2419080e",
+  "sha256": "bb203e0939ebadf15bf99bf22d94f29b28c4407a9f85f6af0387932085fa3351",
   "seriesLogos": 11,
   "numberFontFiles": 719,
   "selfTest": "passed"
