@@ -21,6 +21,8 @@ public sealed class AppSettings
     public string LastScreen { get; set; } = "Dashboard";
     public bool RailCollapsed { get; set; }
     public string NumberStyle { get; set; } = "Classic";
+    /// <summary>Show another team's real image of the same number when a car's own design is missing.</summary>
+    public bool BorrowNumberArt { get; set; } = true;
     public string? DefaultResultsFolder { get; set; }
     public bool WatchResultsFolder { get; set; } = true;
     public bool ShowProvisionalBanner { get; set; } = true;

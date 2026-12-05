@@ -30,6 +30,7 @@ public sealed class AppServices
         NumberLogos = new NumberLogoService(paths.NumberLogoCacheDir, paths.UserArtDir, Path.Combine(AppContext.BaseDirectory, "Assets", "NumberFonts"), catalog.Numbers);
         Settings = new SettingsService(paths);
         if (Enum.TryParse<NumberStyle>(Settings.Current.NumberStyle, out var style)) NumberLogos.Style = style;
+        NumberLogos.BorrowArt = Settings.Current.BorrowNumberArt;
         Demo = new DemoSeeder(Seasons, Imports);
     }
 

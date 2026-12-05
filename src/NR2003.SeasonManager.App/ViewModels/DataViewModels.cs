@@ -43,6 +43,9 @@ public sealed record FontVm(NumberFont F, string ArtPath, string ArtSource, bool
     public string CutoutText => F.HasCutout ? $"Cutout fits {F.CutoutYearsText}" : "";
 }
 
+/// <summary>One real image in a number font's gallery.</summary>
+public sealed record ArtThumbVm(string Path, string Caption, string Tip, string Url);
+
 /// <summary>One roster entry checked against the number database, with its quick-assign menu.</summary>
 public sealed partial class RosterPairingVm : ObservableObject
 {
@@ -89,6 +92,10 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
     [ObservableProperty] private string? _previewSpeed;
     [ObservableProperty] private string? _previewOutline;
     [ObservableProperty] private string _rosterSummary = "";
+    [ObservableProperty] private string _artCredit = "";
+    [ObservableProperty] private string _fontArtCredit = "";
+    [ObservableProperty] private string _fontDesigns = "";
+    public ObservableCollection<ArtThumbVm> FontGallery { get; } = [];
     private bool _initialised;
 
     public bool HasSeasonForCheck => Season is not null;
@@ -100,7 +107,10 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
         _style = Services.NumberLogos.Style;
         OnPropertyChanged(nameof(Style));
         var st = Services.Catalog.Stats();
-        StatsText = $"Number database: {st.NumberDbRows:N0} driver-season rows and {st.NumberFonts} number fonts ({st.NumberFontCutouts} with team cutouts), 2006–2026 · " +
+        var db = Services.Catalog.Numbers;
+        var withArt = db.Fonts.Count(f => f.HasCutout || db.ArtForFont(f).Count > 0);
+        StatsText = $"Number database: {st.NumberDbRows:N0} driver-season rows and {st.NumberFonts} number fonts, 2006–2026 · " +
+                    $"real number art: {db.Artworks.Count:N0} images, {withArt} of {db.Fonts.Count} fonts have their own ({st.NumberFontCutouts} cutouts) · " +
                     $"{st.Associations:N0} driver–number–season pairs after adding race data ({st.RaceDataOnly:N0} only in race data) · {st.Drivers:N0} drivers";
         Fill();
         FillFonts();
@@ -121,14 +131,35 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
         FillFonts();
     }
 
-    private static string ArtSource(NumberLogoResult r) => r.Kind switch
+    public static string ArtSource(NumberLogoResult r) => r.Kind switch
     {
         NumberArtKind.UserDriver => "Yours (driver)",
         NumberArtKind.UserFont => "Yours (font)",
+        NumberArtKind.SeasonArt => "Real · season",
         NumberArtKind.Cutout => "Team cutout",
+        NumberArtKind.TeamArt => $"Real · {r.Art?.YearsText}",
+        NumberArtKind.BorrowedArt => "Real · other team",
         NumberArtKind.GeneratedFont => "Generated",
         _ => "Generated (no font)",
     };
+
+    private static string Credit(NumberArtwork? a) => a is null ? "" : $"Image: {a.SourceLabel} — {a.Title} · {a.PageUrl}";
+
+    partial void OnSelectedFontChanged(FontVm? value)
+    {
+        FontGallery.Clear();
+        FontArtCredit = FontDesigns = "";
+        if (value is null) return;
+        var db = Services.Catalog.Numbers;
+        var shown = Services.NumberLogos.GetFont(value.F, null, value.F.Covers(Year) && !FontsAllYears ? Year : null);
+        FontArtCredit = shown.Art is { } a ? Credit(a) : shown.Kind == NumberArtKind.Cutout ? $"Image: {value.F.CutoutSource ?? "cutout"} · {value.F.CutoutUrl}" : "";
+        foreach (var art in db.ArtForFont(value.F))
+            if (Services.NumberLogos.ArtPath(art.ArtId) is { } p)
+                FontGallery.Add(new ArtThumbVm(p, art.YearsText + (art.Variant.Length > 0 ? " " + art.Variant : ""), $"{art.Title} · {art.SourceLabel}", art.PageUrl));
+        var designs = db.DesignsFor(value.F);
+        if (designs.Count > 0)
+            FontDesigns = "Number-artwork CSV: " + string.Join(" · ", designs.Select(d => $"{d.Label} ({d.AssetStatus})"));
+    }
 
     private void Fill()
     {
@@ -155,8 +186,8 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
                      .Where(f => q.Length == 0 || f.CarNumber == q || f.Label.Contains(q, StringComparison.OrdinalIgnoreCase) || f.MainDrivers.Contains(q, StringComparison.OrdinalIgnoreCase))
                      .OrderBy(f => f.CarNumber.Length).ThenBy(f => f.CarNumber, StringComparer.Ordinal).ThenBy(f => f.FirstYear))
         {
-            // the font list shows each font's own art (the detail panel says which seasons a team cutout fits)
-            var r = Services.NumberLogos.GetFont(f);
+            // art for the selected season when the font covers it (else the font's own art: cutout or first season with art)
+            var r = Services.NumberLogos.GetFont(f, null, f.Covers(Year) && !FontsAllYears ? Year : null);
             Fonts.Add(new FontVm(f, r.Path, ArtSource(r), r.IsUserSupplied));
         }
         SelectedFont = Fonts.FirstOrDefault(x => x.F.FontId == keep) ?? Fonts.FirstOrDefault();
@@ -188,11 +219,12 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
 
     partial void OnSelectedChanged(AssociationVm? value)
     {
-        if (value is null) { NumberHistory = ArtDescription = ""; PreviewResolved = PreviewClassic = PreviewSpeed = PreviewOutline = null; return; }
+        if (value is null) { NumberHistory = ArtDescription = ArtCredit = ""; PreviewResolved = PreviewClassic = PreviewSpeed = PreviewOutline = null; return; }
         var req = Req(value.A);
         var resolved = Services.NumberLogos.Get(req);
         PreviewResolved = resolved.Path;
         ArtDescription = resolved.Description;
+        ArtCredit = Credit(resolved.Art);
         PreviewClassic = Services.NumberLogos.Get(req, NumberStyle.Classic).Path;
         PreviewSpeed = Services.NumberLogos.Get(req, NumberStyle.Speed).Path;
         PreviewOutline = Services.NumberLogos.Get(req, NumberStyle.Outline).Path;
@@ -539,6 +571,7 @@ public sealed partial class SettingsViewModel(MainViewModel main) : PageViewMode
     [ObservableProperty] private bool _watchFolder;
     [ObservableProperty] private bool _reduceMotion;
     [ObservableProperty] private NumberStyle _style;
+    [ObservableProperty] private bool _borrowNumberArt;
     [ObservableProperty] private string _seasonResultsFolder = "";
     [ObservableProperty] private string _version = "";
     [ObservableProperty] private string _settingsProblem = "";
@@ -552,6 +585,8 @@ public sealed partial class SettingsViewModel(MainViewModel main) : PageViewMode
         ReduceMotion = s.ReduceMotion;
         _style = Services.NumberLogos.Style;
         OnPropertyChanged(nameof(Style));
+        _borrowNumberArt = Services.NumberLogos.BorrowArt;
+        OnPropertyChanged(nameof(BorrowNumberArt));
         SeasonResultsFolder = Season?.ResultsFolder ?? "";
         Version = $"NR2003 Season Manager {typeof(App).Assembly.GetName().Version} · .NET {Environment.Version} · data schema v{Database_Version()}";
         SettingsProblem = Services.Settings.LoadProblem ?? "";
@@ -567,6 +602,12 @@ public sealed partial class SettingsViewModel(MainViewModel main) : PageViewMode
     {
         Services.NumberLogos.Style = value;
         Services.Settings.Update(s => s.NumberStyle = value.ToString());
+    }
+
+    partial void OnBorrowNumberArtChanged(bool value)
+    {
+        Services.NumberLogos.BorrowArt = value;
+        Services.Settings.Update(s => s.BorrowNumberArt = value);
     }
 
     [RelayCommand]

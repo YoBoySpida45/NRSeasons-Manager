@@ -147,6 +147,17 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
                 nums.SelectedFont = nums.Fonts.FirstOrDefault(f => f.F.HasCutout) ?? nums.SelectedFont;
                 await Settle();
                 await Shot(dir, $"{++n:D2}-Numbers-fonts");
+                if (nums.FontGallery.Count == 0) _failures.Add("Number fonts: the selected font shows no real designs.");
+                // Truck 2018: real number-set art for the season's trucks
+                nums.Series = NR2003.SeasonManager.Core.Domain.SeriesId.Truck;
+                nums.Year = 2018;
+                nums.TabIndex = 0;
+                await Settle();
+                await Shot(dir, $"{++n:D2}-Numbers-truck-2018");
+                var generated = nums.Items.Count(i => i.ArtSource.StartsWith("Generated", StringComparison.Ordinal));
+                if (nums.Items.Count == 0 || generated > nums.Items.Count / 10) _failures.Add($"Truck 2018: {generated} of {nums.Items.Count} entries have generated (not real) number art.");
+                nums.Series = NR2003.SeasonManager.Core.Domain.SeriesId.Cup;
+                nums.Year = 2016;
                 nums.TabIndex = 2;
                 nums.ShowAllRoster = true;
                 await Settle();

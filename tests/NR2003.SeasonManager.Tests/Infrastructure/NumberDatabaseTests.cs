@@ -12,9 +12,15 @@ public class NumberDatabaseTests
     public void EmbeddedDatabaseLoadsCompletely()
     {
         var db = Catalog.Numbers;
-        Assert.Equal(5667, db.Rows.Count);
-        Assert.Equal(719, db.Fonts.Count);
+        Assert.Equal(5667, db.Rows.Count(r => !r.IsCandidate));
+        Assert.Equal(719, db.Fonts.Count(f => !f.FromArtworkCsv));
         Assert.Equal(11, db.Fonts.Count(f => f.HasCutout));
+        // the number-artwork CSV: 244 designs, new fonts for cars the fonts CSV lacks, candidates only for empty seasons
+        Assert.Equal(244, db.Designs.Count);
+        Assert.InRange(db.Fonts.Count(f => f.FromArtworkCsv), 20, 30);
+        Assert.InRange(db.Rows.Count(r => r.IsCandidate), 20, 30);
+        Assert.All(db.Rows.Where(r => r.IsCandidate), c => Assert.DoesNotContain(db.ForNumber(c.Series, c.Year, c.CarNumber), r => !r.IsCandidate));
+        Assert.Contains(db.Fonts, f => f.FromArtworkCsv && f.Series == SeriesId.Truck && f.CarNumber == "75");
         Assert.Equal(2006, db.FirstYear);
         Assert.Equal(2026, db.LastYear);
         Assert.All(db.Rows, r => Assert.NotNull(db.Font(r.FontId)));
@@ -22,6 +28,36 @@ public class NumberDatabaseTests
         // "O'Reilly" is the CSV's label for every NXS season; numbers keep leading zeros
         Assert.Contains(db.Season(SeriesId.Nxs, 2008), r => r.DriverName.Length > 0);
         Assert.Contains(db.Fonts, f => f.CarNumber == "00");
+    }
+
+    [Fact]
+    public void RealArtIsShippedForEveryListedImage()
+    {
+        var db = Catalog.Numbers;
+        Assert.True(db.Artworks.Count > 1400, $"{db.Artworks.Count} images");
+        Assert.All(Enum.GetValues<SeriesId>(), s => Assert.Contains(db.Artworks, a => a.Series == s));
+        Assert.All(db.Artworks, a => Assert.NotNull(NumberLogoService.EmbeddedArt(a.ArtId)));
+        Assert.All(db.Artworks.Where(a => a.Source == "asphaltarchives"), a => Assert.NotEmpty(a.Seasons));
+        using var bmp = SkiaSharp.SKBitmap.Decode(NumberLogoService.EmbeddedArt(db.Artworks[0].ArtId));
+        Assert.Equal(0, bmp.GetPixel(0, 0).Alpha); // trimmed transparent PNG
+    }
+
+    [Fact]
+    public void EveryCarSeasonHasRealArt()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "nr2003sm-cover", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var db = Catalog.Numbers;
+            var svc = new NumberLogoService(Path.Combine(root, "cache"), Path.Combine(root, "user"), null, db);
+            var cars = Enum.GetValues<SeriesId>().SelectMany(s => Enumerable.Range(2006, 21).SelectMany(y => db.Season(s, y).GroupBy(r => r.CarNumber).Select(g => g.First()))).ToList();
+            var generated = cars.Where(r => !svc.Get(new(r.Series, r.Year, r.DriverName, r.CarNumber, r.Team, r.DriverKey)).IsRealArt).ToList();
+            Assert.True(generated.Count <= cars.Count / 100, $"{generated.Count} of {cars.Count} car-seasons have no real art: " + string.Join(", ", generated.Take(10).Select(r => $"{r.Series} {r.Year} #{r.CarNumber}")));
+            // without borrowing, only the car's own (or its team's) art is used
+            svc.BorrowArt = false;
+            Assert.All(cars.Take(300), r => Assert.NotEqual(NumberArtKind.BorrowedArt, svc.Get(new(r.Series, r.Year, r.DriverName, r.CarNumber, r.Team, r.DriverKey)).Kind));
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
     }
 
     [Theory]
@@ -131,18 +167,30 @@ public class NumberDatabaseTests
         {
             var svc = new NumberLogoService(Path.Combine(root, "cache"), Path.Combine(root, "user"), null, Catalog.Numbers);
             var key = Catalog.KeyFor("Jimmie Johnson");
+            // Cup: the archive's image of the #48 for that exact season
             var jj = svc.Get(new(SeriesId.Cup, 2010, "Jimmie Johnson", "48", "Hendrick Motorsports", key));
-            Assert.Equal(NumberArtKind.Cutout, jj.Kind);
+            Assert.Equal(NumberArtKind.SeasonArt, jj.Kind);
             Assert.Equal("CUP-48-HM-2006", jj.FontId);
-            // a relief driver in the same car shares the font art
+            Assert.Contains(2010, jj.Art!.Seasons);
+            Assert.True(File.Exists(jj.Path));
+            // a relief driver in the same car shares the car's art
             var relief = Catalog.Numbers.ForNumber(SeriesId.Cup, 2006, "17").FirstOrDefault(r => !r.IsMain);
             if (relief is not null)
-                Assert.Equal(NumberArtKind.Cutout, svc.Get(new(SeriesId.Cup, 2006, relief.DriverName, "17", relief.Team, relief.DriverKey)).Kind);
-            // outside the cutout's era the same font gets generated art
+                Assert.Equal(svc.Get(new(SeriesId.Cup, 2006, "Matt Kenseth", "17", "Roush Fenway Racing", Catalog.KeyFor("Matt Kenseth"))).Path,
+                             svc.Get(new(SeriesId.Cup, 2006, relief.DriverName, "17", relief.Team, relief.DriverKey)).Path);
+            // later seasons of the same font get that season's image, not the Kenseth-era one
             var buescher = svc.Get(new(SeriesId.Cup, 2022, "Chris Buescher", "17", "RFK Racing", Catalog.KeyFor("Chris Buescher")));
-            Assert.Equal(NumberArtKind.GeneratedFont, buescher.Kind);
+            Assert.Equal(NumberArtKind.SeasonArt, buescher.Kind);
             Assert.Equal("CUP-17-RFRR-2006", buescher.FontId);
-            // unknown cars fall back to per-driver generated art
+            Assert.NotEqual(jj.Path, buescher.Path);
+            // Truck / O'Reilly: the team's number set
+            var truck = Catalog.Numbers.Season(SeriesId.Truck, 2018).First(r => r.IsMain && svc.Get(new(SeriesId.Truck, 2018, r.DriverName, r.CarNumber, r.Team, r.DriverKey)).Kind == NumberArtKind.TeamArt);
+            Assert.True(NumberDatabase.SameTeam(svc.Get(new(SeriesId.Truck, 2018, truck.DriverName, truck.CarNumber, truck.Team, truck.DriverKey)).Art!.Team, truck.Team)
+                        || NumberDatabase.TeamMatches(svc.Get(new(SeriesId.Truck, 2018, truck.DriverName, truck.CarNumber, truck.Team, truck.DriverKey)).Art!.Team, Catalog.Numbers.Font(truck.FontId)!));
+            // the fonts CSV cutout is used in the seasons it fits when no archive image exists for that season
+            var nxs21 = svc.Get(new(SeriesId.Nxs, 2006, "Kevin Harvick", "21", "Richard Childress Racing", Catalog.KeyFor("Kevin Harvick")));
+            Assert.Equal(NumberArtKind.Cutout, nxs21.Kind);
+            // unknown cars with no image of the number anywhere fall back to per-driver generated art
             Assert.Equal(NumberArtKind.GeneratedDriver, svc.Get(new(SeriesId.Cup, 2010, "Fictional Racer", "987")).Kind);
             // the user's font art covers every driver of that car
             var png = Path.Combine(root, "mine.png");
@@ -151,7 +199,7 @@ public class NumberDatabaseTests
             Assert.Equal(NumberArtKind.UserFont, svc.Get(new(SeriesId.Cup, 2022, "Chris Buescher", "17", "RFK Racing", Catalog.KeyFor("Chris Buescher"))).Kind);
             Assert.Equal(NumberArtKind.UserFont, svc.Get(new(SeriesId.Cup, 2010, "Matt Kenseth", "17", "Roush Fenway Racing", Catalog.KeyFor("Matt Kenseth"))).Kind);
             svc.RemoveFontArt("CUP-17-RFRR-2006");
-            Assert.Equal(NumberArtKind.Cutout, svc.Get(new(SeriesId.Cup, 2010, "Matt Kenseth", "17", "Roush Fenway Racing", Catalog.KeyFor("Matt Kenseth"))).Kind);
+            Assert.Equal(NumberArtKind.SeasonArt, svc.Get(new(SeriesId.Cup, 2010, "Matt Kenseth", "17", "Roush Fenway Racing", Catalog.KeyFor("Matt Kenseth"))).Kind);
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }

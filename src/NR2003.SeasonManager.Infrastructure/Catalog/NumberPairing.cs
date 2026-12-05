@@ -102,7 +102,7 @@ public static class NumberPairing
         var match = driverRows.FirstOrDefault(r => r.CarNumber == num);
         if (match is not null)
             return new PairingCheck(series, year, driverName, num, team, PairingStatus.Match,
-                $"#{num} {match.DriverName} · {match.Team} ({year}, {(match.IsMain ? "main" : "part-time")})", [], match);
+                $"#{num} {match.DriverName} · {match.Team} ({year}, {(match.IsCandidate ? "artwork-CSV candidate, unverified" : match.IsMain ? "main" : "part-time")})", [], match);
 
         var suggestions = new List<PairingSuggestion>();
         suggestions.AddRange(driverRows.Select(r => FromRow(r, PairingKind.DriversNumber)));

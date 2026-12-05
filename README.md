@@ -26,7 +26,7 @@ To uninstall, delete the folder. Your seasons are stored separately (see *Where 
 |---|---|
 | `NR2003SeasonManager.exe` | The application (single file, includes .NET 10, SQLite and the driver-number catalog). |
 | `SeriesLogos/` | Series logos (PNG) plus `manifest.json` with each logo's source and licence. Replace any PNG to customise. Copies are also embedded in the exe as a fallback. |
-| `Assets/NumberFonts/` | One transparent PNG per number font (719, `FONT_ID.png`): 11 team number cutouts plus generated art, the fonts CSV and a README. |
+| `Assets/NumberFonts/` | One transparent PNG per number font (745, `FONT_ID.png`): the font's real art (team cutout or team design) where there is one, else generated art, plus the fonts CSV and a README. The 1,496 real images themselves are inside the exe. |
 | `SHA256SUMS.txt` | Checksum of the exe. |
 | `README.md`, `RULES_AND_SOURCES.md` | This guide and the rules/data source reference. |
 
@@ -63,7 +63,8 @@ smallest supported window (1084×660 client area). For example:
 [Import quick assign](docs/screenshots/1366x768/35-Import-quick-assign.png),
 [after "Apply suggested pairings"](docs/screenshots/1366x768/36-Import-quick-assign-applied.png),
 [Number fonts](docs/screenshots/1366x768/37-Numbers-fonts.png),
-[Season number check](docs/screenshots/1366x768/38-Numbers-season-check.png).
+[Truck 2018 number art](docs/screenshots/1366x768/38-Numbers-truck-2018.png),
+[Season number check](docs/screenshots/1366x768/39-Numbers-season-check.png).
 
 | Screen | What it does |
 |---|---|
@@ -92,18 +93,28 @@ edited; each season stores a hashed snapshot of its rules. Details, NR2003 adapt
 
 The driver / team / number database is your researched data in `data/numbers/`:
 `nascar_number_driver_seasons_2006-2026.csv` (5,667 driver-season rows with team, role and starts) and
-`nascar_number_fonts_2006-2026.csv` (719 *number fonts*: one team's number look for a span of seasons). It is
+`nascar_number_fonts_2006-2026.csv` (719 *number fonts*: one team's number look for a span of seasons), plus
+`nascar_number_artwork_partial_2007-2026.csv` (244 researched designs: 26 cars the fonts CSV lacked become new
+fonts, and their candidate drivers fill 26 seasons that had no driver for that number, marked *unverified*). It is
 the primary reference; race-by-race data for 2007–2026 adds the races each pairing covers and pairings the
 database does not list (shown as *Race data only*). See [docs/NUMBER_DATABASE_REPORT.md](docs/NUMBER_DATABASE_REPORT.md).
 
-**Number art follows the number font**, so every driver of a car shares it:
+**Real number art for every car.** The exe carries 1,496 transparent number images: 614 Cup season images from
+The Asphalt Archives (one per car per season, 2006–2026), 873 NR2003 number sets from Big Evil Racing (Cup,
+O'Reilly and Truck) and the 9 direct images in the artwork CSV. 2,144 of the 2,145 car-seasons in the database
+show real art (the exception is a car listed as "8/33"). Art belongs to the car, so every driver of it shares it:
 
 1. your PNG for that driver/number/season, then
 2. your PNG for the font (`%LOCALAPPDATA%\NR2003SeasonManager\UserNumberArt\Fonts\<FONT_ID>.png`, or
    *Drivers & Numbers › Number fonts › Use my artwork…*), then
-3. the font's transparent **team cutout** (11 fonts list one), used only for the seasons it fits (e.g. the
-   yellow Lowe's #48 for Jimmie Johnson 2006–2020, the Kenseth-era #17 for 2006–2012), then
-4. generated art in the team's accent colour (original numerals, not team artwork; style in Settings).
+3. the archive's image of that car **for that season** (Cup), then
+4. the font's transparent **team cutout** (11 fonts list one) in the seasons it fits, then
+5. the **same team's design** of the number nearest that season (number sets; O'Reilly and Truck mostly), then
+6. **another team's** real image of the same number (328 car-seasons; turn this off in Settings), then
+7. generated art in the team's accent colour (original numerals; style in Settings).
+
+*Drivers & Numbers* shows where each image comes from (with the source page), and *Number fonts* shows every
+real design of a car. `tools/number_art/harvest.py` rebuilds the image set from the sources.
 
 ### Quick assign (name and number don't match)
 

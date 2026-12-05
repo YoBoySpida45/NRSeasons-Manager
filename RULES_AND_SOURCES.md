@@ -94,11 +94,19 @@ adaptations*.
   for a span of seasons, with its main and relief drivers), supplied by the project owner. These decide which
   driver ran which number for which team in a season, and which number art that car uses. The CSV's
   "O'Reilly" series label is used for every Busch / Nationwide / Xfinity / O'Reilly season.
-* **Number art:** every driver of a car shares the art of its number font. 11 fonts list a transparent team
-  cutout (whatthelogo.com); each cutout is used only for the seasons it fits — the era of the driver its style
-  notes name, narrowed by an explicit "fits 2006–2007" — and generated art is used for the font's other
-  seasons. Three source images held several variants; the first variant was cropped out. All other fonts use
-  ORIGINAL generated numerals in the team's accent colour. Your own PNG (per font or per driver) always wins.
+* **Number-artwork CSV:** `data/numbers/nascar_number_artwork_partial_2007-2026.csv` (244 designs, supplied by the
+  project owner, marked PARTIAL). Designs whose car (series, number, team, year) the fonts CSV lacks become new
+  fonts (`ART-…`, 26); their candidate drivers are added only for seasons in which the driver-seasons CSV has no
+  driver for that number (26 rows, shown as *artwork-CSV candidate, unverified*). Candidates for seasons the
+  driver-seasons CSV covers are ignored, so the researched seasons CSV always wins.
+* **Number art:** every driver of a car shares its art. Real images (1,496, `data/numbers/number_art_manifest.csv`,
+  embedded in the exe) come from The Asphalt Archives Cup season pages (614, https://www.asphaltarchives.com/<year>cup,
+  one image per car per season), Big Evil Racing NR2003 number sets (873, https://bigevilracing.com, Cup / O'Reilly /
+  Truck; the number layers of each set's PSD, without background and watermark) and the artwork CSV's direct links
+  (9); all downloaded 2026-12-05, trimmed and scaled to 320×200 at most. Order for a car in a season: the archive's
+  image for that season; the fonts CSV cutout (11, whatthelogo.com) in the seasons it fits; the same team's design
+  nearest the season; another team's image of the same number (Settings can turn this off); ORIGINAL generated
+  numerals. Your own PNG (per font or per driver) always wins. Coverage per season: `docs/NUMBER_DATABASE_REPORT.md`.
 * **Quick assign:** when a driver name and car number disagree with the number database for that series and
   season (an import row, or a roster entry), the app offers the pairings the data supports: the number the
   driver ran that year, or the driver who ran that number. The team decides between them (a team that matches

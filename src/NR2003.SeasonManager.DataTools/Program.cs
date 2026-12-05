@@ -260,8 +260,8 @@ public static class CatalogCommand
 public static class NumbersCommand
 {
     /// <summary>
-    /// Builds Assets/NumberFonts: one transparent PNG per number font (the team cutout when the fonts CSV lists
-    /// one, otherwise generated Classic art), plus the fonts CSV and a README for users who want to replace files.
+    /// Builds Assets/NumberFonts: one transparent PNG per number font (the team cutout or the team's real design
+    /// when there is one, otherwise generated Classic art), plus the fonts CSV and a README.
     /// </summary>
     public static int Run(Dictionary<string, string> o)
     {
@@ -271,6 +271,7 @@ public static class NumbersCommand
         var svc = new NumberLogoService(Path.Combine(Path.GetTempPath(), "nr2003-numbers-cache"), Path.Combine(Path.GetTempPath(), "nr2003-numbers-user"), null, numbers);
         var n = svc.ExportFonts(numbers.Fonts, outDir, NumberStyle.Classic, overwrite: true);
         var cutouts = numbers.Fonts.Count(f => f.HasCutout && NumberLogoService.EmbeddedCutout(f.FontId) is not null);
+        var real = numbers.Fonts.Count(f => !f.HasCutout && numbers.FindArt(f.Series, f.ArtYearHint(numbers) ?? f.FirstYear, f.CarNumber, f.TeamGroup, f, allowBorrowed: false) is not null);
         if (o.TryGetValue("fonts-csv", out var csv)) File.Copy(csv, Path.Combine(outDir, NumberDatabase.FontsFile), overwrite: true);
         File.WriteAllText(Path.Combine(outDir, "README.txt"), $"""
             NR2003 Season Manager — number fonts
@@ -278,15 +279,16 @@ public static class NumbersCommand
             One transparent PNG per number font (FONT_ID.png). A number font is one team's car number look for a span of
             seasons ({NumberDatabase.FontsFile}); every driver who ran that car in those seasons shows this art.
 
-            {cutouts} files are transparent team number cutouts listed in the fonts CSV (source: whatthelogo.com; trademarks
-            of their owners, included for personal use). The other {n - cutouts} are ORIGINAL generated numerals in the team's
-            accent colour, not the real team art.
+            {cutouts} files are transparent team number cutouts listed in the fonts CSV (whatthelogo.com) and {real} are the
+            team's real design from The Asphalt Archives or a Big Evil Racing number set (each font's first season with art;
+            the app picks the image for each season itself). Trademarks of their owners, included for personal use; see
+            THIRD_PARTY_NOTICES.md. The other {n - cutouts - real} are ORIGINAL generated numerals in the team's accent colour.
 
             To use real art: drop a PNG named FONT_ID.png into %LOCALAPPDATA%\NR2003SeasonManager\UserNumberArt\Fonts\
             (or use "Use my artwork…" on the Drivers & Numbers > Number fonts tab). Replacing a file in this folder also
             works for the Classic style, but is undone when you update the app.
             """, Encoding.UTF8);
-        Console.WriteLine($"fonts={numbers.Fonts.Count} written={n} cutouts={cutouts} out={outDir}");
+        Console.WriteLine($"fonts={numbers.Fonts.Count} written={n} cutouts={cutouts} real={real} out={outDir}");
         return 0;
     }
 }
@@ -330,6 +332,7 @@ public static class NumbersReportCommand
         foreach (var f in db.Fonts.Where(f => f.HasCutout))
             sb.AppendLine($"| {f.FontId} | {f.Label} | {f.CutoutUrl} | {f.StyleNotes} |");
         sb.AppendLine();
+        AppendArtCoverage(sb, db, years);
         sb.AppendLine("## Driver names in the number database that race data spells differently");
         sb.AppendLine();
         sb.AppendLine("Same series, season and number, a name the number database does not use. These are usually the same person (the");
@@ -350,6 +353,71 @@ public static class NumbersReportCommand
         File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"rows={db.Rows.Count} fonts={db.Fonts.Count} spelling-differences={pairs.Distinct().Count()} -> {outPath}");
         return 0;
+    }
+
+    /// <summary>Which art each car of each season resolves to (no user art), plus what the artwork CSV added.</summary>
+    private static void AppendArtCoverage(StringBuilder sb, NumberDatabase db, List<int> years)
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "nr2003-artreport-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var svc = new NumberLogoService(Path.Combine(tmp, "cache"), Path.Combine(tmp, "user"), null, db);
+            sb.AppendLine("## Real number art");
+            sb.AppendLine();
+            sb.AppendLine($"{db.Artworks.Count:N0} images are shipped (embedded) and listed in `data/numbers/{NumberDatabase.ArtManifestFile}`:");
+            foreach (var g in db.Artworks.GroupBy(a => a.SourceLabel).OrderByDescending(g => g.Count()))
+                sb.AppendLine($"- {g.Key}: {g.Count():N0} ({string.Join(", ", g.GroupBy(a => SeriesInfo.ShortName(a.Series)).Select(x => $"{x.Key} {x.Count()}"))})");
+            sb.AppendLine();
+            sb.AppendLine("Each car of each season (series + number, the main driver's row) resolves to: **season** = the archive's image for that");
+            sb.AppendLine("season, **cutout** = the fonts CSV cutout, **team** = the same team's design of the number (nearest year), **other team** =");
+            sb.AppendLine("another team's image of the same number (Settings can turn this off), **generated** = no real image at all.");
+            sb.AppendLine();
+            sb.AppendLine("| Year | Series | Cars | Season | Cutout | Team | Other team | Generated |");
+            sb.AppendLine("|---|---|---:|---:|---:|---:|---:|---:|");
+            var totals = new Dictionary<NumberArtKind, int>();
+            var missing = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var y in years)
+                foreach (var s in Enum.GetValues<SeriesId>())
+                {
+                    var cars = db.Season(s, y).GroupBy(r => r.CarNumber).Select(g => g.OrderByDescending(r => r.IsMain).First()).ToList();
+                    var kinds = cars.Select(r => (r, k: svc.Get(new(s, y, r.DriverName, r.CarNumber, r.Team, r.DriverKey)).Kind)).ToList();
+                    foreach (var (r, k) in kinds)
+                    {
+                        totals[k] = totals.GetValueOrDefault(k) + 1;
+                        if (k is NumberArtKind.GeneratedFont or NumberArtKind.GeneratedDriver or NumberArtKind.Fallback) missing.Add($"{SeriesInfo.ShortName(s)} #{r.CarNumber}");
+                    }
+                    int C(params NumberArtKind[] ks) => kinds.Count(x => ks.Contains(x.k));
+                    sb.AppendLine($"| {y} | {SeriesInfo.ShortName(s)} | {cars.Count} | {C(NumberArtKind.SeasonArt)} | {C(NumberArtKind.Cutout)} | {C(NumberArtKind.TeamArt)} | {C(NumberArtKind.BorrowedArt)} | {C(NumberArtKind.GeneratedFont, NumberArtKind.GeneratedDriver, NumberArtKind.Fallback)} |");
+                }
+            var all = totals.Values.Sum();
+            var real = all - totals.Where(t => t.Key is NumberArtKind.GeneratedFont or NumberArtKind.GeneratedDriver or NumberArtKind.Fallback).Sum(t => t.Value);
+            sb.AppendLine();
+            sb.AppendLine($"**{real:N0} of {all:N0} car-seasons ({100.0 * real / Math.Max(1, all):F1}%) show real art**; {totals.GetValueOrDefault(NumberArtKind.BorrowedArt):N0} of them borrow another team's image of the number.");
+            sb.AppendLine();
+            sb.AppendLine("Numbers with no real image in any season or series (generated art):");
+            sb.AppendLine();
+            sb.AppendLine(missing.Count == 0 ? "- none" : "- " + string.Join(", ", missing.Where(m => !db.Artworks.Any(a => a.CarNumber == m.Split('#')[1]))));
+            sb.AppendLine();
+            sb.AppendLine("## Added from the number-artwork CSV");
+            sb.AppendLine();
+            sb.AppendLine($"`data/numbers/{NumberDatabase.ArtworkFile}` lists {db.Designs.Count} designs. Those whose car (series, number, team, year) the fonts CSV");
+            sb.AppendLine("does not have became new fonts (ART-…); their candidate drivers fill seasons in which the driver-seasons CSV has no driver for");
+            sb.AppendLine("that number (marked as unverified candidates in the app). Candidates for seasons the driver-seasons CSV already covers are not used.");
+            sb.AppendLine();
+            sb.AppendLine("| Font | Label | Seasons | Candidates |");
+            sb.AppendLine("|---|---|---|---|");
+            foreach (var f in db.Fonts.Where(f => f.FromArtworkCsv)) sb.AppendLine($"| {f.FontId} | {f.Label} | {f.Seasons.Replace(";", ", ", StringComparison.Ordinal)} | {f.MainDrivers} |");
+            sb.AppendLine();
+            sb.AppendLine("| Year | Series | # | Candidate driver | Team | Role |");
+            sb.AppendLine("|---|---|---|---|---|---|");
+            foreach (var r in db.Rows.Where(r => r.IsCandidate).OrderBy(r => r.Series).ThenBy(r => r.Year))
+                sb.AppendLine($"| {r.Year} | {SeriesInfo.ShortName(r.Series)} | #{r.CarNumber} | {r.DriverName} | {r.Team} | {(r.IsMain ? "full-time candidate" : "partial")} |");
+            sb.AppendLine();
+        }
+        finally
+        {
+            try { Directory.Delete(tmp, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 }
 

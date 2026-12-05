@@ -58,7 +58,8 @@
                                 </Border.Background>
                                             <Image Source="{Binding PreviewResolved, Converter={StaticResource Img}}" Height="96" RenderOptions.BitmapScalingMode="HighQuality" />
                                         </Border>
-                                        <TextBlock Text="{Binding ArtDescription}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                                        <TextBlock Text="{Binding ArtDescription}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding ArtCredit}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8" Opacity="0.8" />
                                         <TextBlock Text="Generated styles (used when no cutout or art of yours exists)" Style="{StaticResource Caption}" Margin="0,0,0,4" />
                                         <Border CornerRadius="8" Padding="6">
                                 <Border.Background>
@@ -161,7 +162,24 @@
                                         <TextBlock Text="{Binding SelectedFont.Drivers}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                         <TextBlock Text="{Binding SelectedFont.F.ReliefDrivers}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                         <TextBlock Text="{Binding SelectedFont.F.StyleNotes}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                                        <TextBlock Text="{Binding SelectedFont.F.CutoutUrl}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding FontArtCredit}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Opacity="0.8" />
+                                        <TextBlock Text="Real designs of this car" FontWeight="SemiBold" Margin="0,10,0,4" Visibility="{Binding FontGallery.Count, Converter={StaticResource Vis}}" />
+                                        <ItemsControl ItemsSource="{Binding FontGallery}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,8,6" Width="88" ToolTip="{Binding Tip}">
+                                                        <Border Background="#22385F" CornerRadius="6" Padding="4" Height="52">
+                                                            <Image Source="{Binding Path, Converter={StaticResource Img}}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding FontDesigns}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding FontDesigns, Converter={StaticResource Vis}}" />
                                         <WrapPanel Margin="0,10,0,0">
                                             <Button Content="Use my artwork…" Style="{StaticResource Primary}" Command="{Binding InstallFontArtCommand}" Margin="0,0,6,6" ToolTip="Your PNG for every driver of this car in the font's seasons" />
                                             <Button Content="Remove mine" Style="{StaticResource Ghost}" Command="{Binding RemoveFontArtCommand}" Margin="0,0,6,6" />
@@ -171,7 +189,7 @@
                                 <Border Style="{StaticResource Card}">
                                     <StackPanel>
                                         <TextBlock Text="Export fonts" Style="{StaticResource H2}" />
-                                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Text="One transparent PNG per listed font (FONT_ID.png): team cutouts where the database has one, otherwise generated art. Drop your own FONT_ID.png into the font art folder to replace any of them." />
+                                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Text="One transparent PNG per listed font (FONT_ID.png): the font's real art (team cutout or the team's design) where there is one, otherwise generated art. Drop your own FONT_ID.png into the font art folder to replace any of them." />
                                         <WrapPanel Margin="0,10,0,0">
                                             <Button Content="Export fonts…" Command="{Binding ExportFontsCommand}" Margin="0,0,6,6" />
                                             <Button Content="Open font art folder" Command="{Binding OpenFontArtFolderCommand}" Margin="0,0,6,6" />
@@ -537,6 +555,8 @@
                                 <TextBlock Text="Number art style" VerticalAlignment="Center" Margin="0,0,10,0" />
                                 <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" Width="130" AutomationProperties.Name="Number art style" />
                             </StackPanel>
+                            <CheckBox Margin="0,6,0,0" IsChecked="{Binding BorrowNumberArt}"
+                                      Content="When a car's own number design is missing, show another team's real art for the same number (instead of generated art)" />
                             <Button Style="{StaticResource Primary}" Content="Save settings" Command="{Binding SaveCommand}" HorizontalAlignment="Left" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>

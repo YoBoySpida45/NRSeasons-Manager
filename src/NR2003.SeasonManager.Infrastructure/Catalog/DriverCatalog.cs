@@ -310,9 +310,13 @@ public sealed class DriverCatalog
         using var seasons = asm.GetManifestResourceStream("Numbers." + NumberDatabase.DriverSeasonsFile);
         using var fonts = asm.GetManifestResourceStream("Numbers." + NumberDatabase.FontsFile);
         if (seasons is null || fonts is null) return NumberDatabase.Empty;
+        using var artwork = asm.GetManifestResourceStream("Numbers." + NumberDatabase.ArtworkFile);
+        using var manifest = asm.GetManifestResourceStream("Numbers." + NumberDatabase.ArtManifestFile);
         using var sr = new StreamReader(seasons, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         using var fr = new StreamReader(fonts, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return NumberDatabase.Read(sr, fr, DriverNames.Slug);
+        using var ar = artwork is null ? null : new StreamReader(artwork, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        using var mr = manifest is null ? null : new StreamReader(manifest, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return NumberDatabase.Read(sr, fr, DriverNames.Slug, ar, mr);
     }
 
     /// <summary>Catalog CSV: series_id,season,race,car_number,driver_name,driver_key,team,source. Lines starting with "alias," define aliases.</summary>
