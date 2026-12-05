@@ -1,7 +1,7 @@
 {
   "ok": true,
   "mode": "screenshots",
-  "utc": "2026-12-05T00:57:29.537887Z",
+  "utc": "2026-12-05T02:45:40.8880087Z",
   "bindingTraceMessages": 1,
   "bindingPathErrors": 0,
   "bindingCanarySeen": true,
@@ -44,7 +44,8 @@
     "1366x768\\35-Import-quick-assign.png",
     "1366x768\\36-Import-quick-assign-applied.png",
     "1366x768\\37-Numbers-fonts.png",
-    "1366x768\\38-Numbers-season-check.png",
+    "1366x768\\38-Numbers-truck-2018.png",
+    "1366x768\\39-Numbers-season-check.png",
     "1920x1080\\01-Dashboard.png",
     "1920x1080\\02-Seasons.png",
     "1920x1080\\03-Schedule.png",
@@ -82,7 +83,8 @@
     "1920x1080\\35-Import-quick-assign.png",
     "1920x1080\\36-Import-quick-assign-applied.png",
     "1920x1080\\37-Numbers-fonts.png",
-    "1920x1080\\38-Numbers-season-check.png",
+    "1920x1080\\38-Numbers-truck-2018.png",
+    "1920x1080\\39-Numbers-season-check.png",
     "1084x660\\01-Dashboard.png",
     "1084x660\\02-Seasons.png",
     "1084x660\\03-Schedule.png",
@@ -120,7 +122,8 @@
     "1084x660\\35-Import-quick-assign.png",
     "1084x660\\36-Import-quick-assign-applied.png",
     "1084x660\\37-Numbers-fonts.png",
-    "1084x660\\38-Numbers-season-check.png"
+    "1084x660\\38-Numbers-truck-2018.png",
+    "1084x660\\39-Numbers-season-check.png"
   ],
   "seasons": [
     "DEMO \u00B7 2012 Truck full season (complete)",
