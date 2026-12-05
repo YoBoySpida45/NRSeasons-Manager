@@ -102,6 +102,18 @@ public class NumberDatabaseTests
     }
 
     [Fact]
+    public void SelfTestQuickAssignDemoConflicts()
+    {
+        // the two conflicts the Windows self-test injects into the 2016 Cup sample
+        var kenseth = Catalog.Check(SeriesId.Cup, 2016, "Matt Kenseth", "17", "Joe Gibbs Racing");
+        Assert.Equal(PairingStatus.Mismatch, kenseth.Status);
+        Assert.Equal((PairingKind.DriversNumber, "20"), (kenseth.Best!.Kind, kenseth.Best.CarNumber));
+        var unknown = Catalog.Check(SeriesId.Cup, 2016, "Pat Example", "48");
+        Assert.Equal(PairingStatus.DriverNotListed, unknown.Status);
+        Assert.Equal((PairingKind.NumbersDriver, "Jimmie Johnson"), (unknown.Best!.Kind, unknown.Best.DriverName));
+    }
+
+    [Fact]
     public void TeamNamesMatchLoosely()
     {
         Assert.True(NumberDatabase.SameTeam("Hendrick Motorsports", "Hendrick"));

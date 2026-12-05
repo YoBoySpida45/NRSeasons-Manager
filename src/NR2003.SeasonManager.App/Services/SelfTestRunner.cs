@@ -113,12 +113,31 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
                 await Shot(dir, $"{++n:D2}-Import-preview");
                 if (imp.Error is not null) _failures.Add("Import wizard: " + imp.Error);
 
-                // quick assign on the import Drivers step (number database pairing), then leave the import uncommitted
-                imp.Step = 3;
-                imp.ApplySuggestedPairingsCommand.Execute(null);
+                // quick assign on the import Drivers step: the same sample with two deliberate number-database conflicts
+                // (Matt Kenseth exported in #17, which he left after 2012; an unlisted driver in Jimmie Johnson's #48)
+                var sample = imp.SelectedSample;
+                imp.RestartCommand.Execute(null);
                 await Settle();
-                await Shot(dir, $"{++n:D2}-Import-quick-assign");
-                imp.KeepAllAsExportedCommand.Execute(null);
+                if (sample is not null)
+                {
+                    using var rs = typeof(NR2003.SeasonManager.Infrastructure.Import.ImportService).Assembly.GetManifestResourceStream(sample.ResourceName)!;
+                    var html = new StreamReader(rs).ReadToEnd()
+                        .Replace("&nbsp;20</td><td>&nbsp;&nbsp;Matt Kenseth", "&nbsp;17</td><td>&nbsp;&nbsp;Matt Kenseth", StringComparison.Ordinal)
+                        .Replace("&nbsp;&nbsp;Jimmie Johnson&nbsp;", "&nbsp;&nbsp;Pat Example&nbsp;", StringComparison.Ordinal);
+                    imp.LoadBytes(System.Text.Encoding.UTF8.GetBytes(html), "SYNTHETIC sample (quick-assign demo): " + sample.Name);
+                    for (var guard = 0; guard < 6 && imp.Step < 3 && imp.CanGoNext; guard++) { imp.NextCommand.Execute(null); await Settle(); }
+                    await Settle();
+                    await Shot(dir, $"{++n:D2}-Import-quick-assign");
+                    if (imp.Step != 3) _failures.Add($"Quick-assign demo stopped at import step {imp.Step + 1}: {imp.Error}");
+                    else if (!imp.HasNumberMismatches) _failures.Add("Quick-assign demo: the two deliberate number conflicts were not flagged.");
+                    else
+                    {
+                        imp.ApplySuggestedPairingsCommand.Execute(null);
+                        await Settle();
+                        if (imp.NumberMismatches != 0) _failures.Add($"Quick-assign demo: {imp.NumberMismatches} conflict(s) left after 'Apply suggested pairings'.");
+                        await Shot(dir, $"{++n:D2}-Import-quick-assign-applied");
+                    }
+                }
                 imp.RestartCommand.Execute(null);
 
                 // Drivers & Numbers: number fonts and the season number check (quick assign for the roster)

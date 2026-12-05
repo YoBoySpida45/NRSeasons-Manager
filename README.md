@@ -61,8 +61,9 @@ smallest supported window (1084×660 client area). For example:
 [Race Center](docs/screenshots/1366x768/07-Race.png),
 [Import preview](docs/screenshots/1366x768/34-Import-preview.png),
 [Import quick assign](docs/screenshots/1366x768/35-Import-quick-assign.png),
-[Number fonts](docs/screenshots/1366x768/36-Numbers-fonts.png),
-[Season number check](docs/screenshots/1366x768/37-Numbers-season-check.png).
+[after "Apply suggested pairings"](docs/screenshots/1366x768/36-Import-quick-assign-applied.png),
+[Number fonts](docs/screenshots/1366x768/37-Numbers-fonts.png),
+[Season number check](docs/screenshots/1366x768/38-Numbers-season-check.png).
 
 | Screen | What it does |
 |---|---|
