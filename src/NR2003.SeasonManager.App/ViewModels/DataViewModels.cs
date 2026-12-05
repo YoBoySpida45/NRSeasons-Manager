@@ -155,9 +155,9 @@ public sealed partial class DriversNumbersViewModel(MainViewModel main) : PageVi
                      .Where(f => q.Length == 0 || f.CarNumber == q || f.Label.Contains(q, StringComparison.OrdinalIgnoreCase) || f.MainDrivers.Contains(q, StringComparison.OrdinalIgnoreCase))
                      .OrderBy(f => f.CarNumber.Length).ThenBy(f => f.CarNumber, StringComparer.Ordinal).ThenBy(f => f.FirstYear))
         {
-            // the font list shows each font's own art; a team cutout is labelled with the seasons it fits
+            // the font list shows each font's own art (the detail panel says which seasons a team cutout fits)
             var r = Services.NumberLogos.GetFont(f);
-            Fonts.Add(new FontVm(f, r.Path, r.Kind == NumberArtKind.Cutout ? $"Team cutout ({f.CutoutYearsText})" : ArtSource(r), r.IsUserSupplied));
+            Fonts.Add(new FontVm(f, r.Path, ArtSource(r), r.IsUserSupplied));
         }
         SelectedFont = Fonts.FirstOrDefault(x => x.F.FontId == keep) ?? Fonts.FirstOrDefault();
     }
