@@ -9,7 +9,7 @@
                 <ComboBox ItemsSource="{Binding SeriesOptions}" SelectedItem="{Binding Series}" Width="120" AutomationProperties.Name="Series" />
                 <ComboBox ItemsSource="{Binding YearOptions}" SelectedItem="{Binding Year}" Width="90" Margin="8,0,0,0" AutomationProperties.Name="Year" />
                 <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="8,0,0,0" ToolTip="Search driver, number or team" AutomationProperties.Name="Search catalog" />
-                <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" Width="110" Margin="8,0,0,0" ToolTip="Style of generated number art (team cutouts and your own art are always used as they are)" AutomationProperties.Name="Number style" />
+                <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" Width="110" Margin="8,0,0,0" ToolTip="Style of generated number art (real number art and your own art are always used as they are)" AutomationProperties.Name="Number style" />
             </WrapPanel>
             <TextBlock DockPanel.Dock="Top" Text="{Binding StatsText}" Style="{StaticResource Caption}" Margin="0,0,0,8" TextWrapping="Wrap" />
             <TabControl SelectedIndex="{Binding TabIndex}">
@@ -60,7 +60,7 @@
                                         </Border>
                                         <TextBlock Text="{Binding ArtDescription}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                         <TextBlock Text="{Binding ArtCredit}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8" Opacity="0.8" />
-                                        <TextBlock Text="Generated styles (used when no cutout or art of yours exists)" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                        <TextBlock Text="Generated styles (used only when no real art or art of yours exists)" Style="{StaticResource Caption}" Margin="0,0,0,4" />
                                         <Border CornerRadius="8" Padding="6">
                                 <Border.Background>
                                     <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
