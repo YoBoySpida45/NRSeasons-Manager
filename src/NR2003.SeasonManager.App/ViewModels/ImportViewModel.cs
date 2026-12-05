@@ -190,9 +190,12 @@ public sealed partial class ImportViewModel(MainViewModel main) : PageViewModel(
         using var ms = new MemoryStream();
         s.CopyTo(ms);
         _bytes = ms.ToArray();
-        _sourceName = "SYNTHETIC sample: " + SelectedSample.Name;
+        var real = SelectedSample.Name.StartsWith("REAL_", StringComparison.Ordinal);
+        _sourceName = (real ? "Sample NR2003 export: " : "SYNTHETIC sample: ") + SelectedSample.Name;
         FilePath = _sourceName;
-        Status = "Loaded a SYNTHETIC sample export (test data, not a real race).";
+        Status = real
+            ? "Loaded a real NR2003 export (a sample fictional race saved by NR2003 itself)."
+            : "Loaded a SYNTHETIC sample export (test data, not a real race).";
         Raise();
     }
 

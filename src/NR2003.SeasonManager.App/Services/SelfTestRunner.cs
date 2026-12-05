@@ -140,6 +140,59 @@ public sealed class SelfTestRunner(MainWindow window, MainViewModel vm, string? 
                 }
                 imp.RestartCommand.Execute(null);
 
+                // a real NR2003 export ("EXPORTED STANDINGS": practice, qualifying, happy hour, race and penalties on one
+                // page) through every wizard step into a fresh 2026 Cup season, committed and scored, then removed again
+                var realSample = imp.Samples.FirstOrDefault(s => s.Name.StartsWith("REAL_", StringComparison.Ordinal));
+                if (realSample is null) _failures.Add("The real NR2003 export sample is not embedded.");
+                else
+                {
+                    var svc = vm.Services;
+                    var rules = NR2003.SeasonManager.Core.Rules.RulesPresets.Get(NR2003.SeasonManager.Core.Rules.RulesPresets.Cup2026Chase);
+                    var cup = NR2003.SeasonManager.Core.Domain.SeriesId.Cup;
+                    var created = svc.Seasons.CreateSeason(new NR2003.SeasonManager.Infrastructure.Seasons.NewSeasonRequest
+                    {
+                        Name = "Self-test: real NR2003 export",
+                        Year = 2026,
+                        Series = cup,
+                        Rules = rules,
+                        Events = Enumerable.Range(1, rules.StandardRaceCount).Select(i => new NR2003.SeasonManager.Infrastructure.Seasons.NewScheduleEvent(i == 1 ? "Daytona International Speedway" : $"Track {i}", $"Race {i}", null, 200)).ToList(),
+                        Roster = svc.Catalog.TopRoster(cup, 2026, 40).Select(a => new NR2003.SeasonManager.Infrastructure.Seasons.NewRosterEntry(a.DriverName, a.CarNumber, a.Teams.FirstOrDefault())).ToList(),
+                    });
+                    try
+                    {
+                        vm.RefreshSeasonList(created.Id);
+                        vm.Navigate("Import");
+                        var ri = (ImportViewModel)vm.CurrentPage!;
+                        ri.RestartCommand.Execute(null);
+                        ri.SelectedSample = realSample;
+                        ri.UseSampleCommand.Execute(null);
+                        for (var guard = 0; guard < 8 && ri.CanGoNext; guard++) { ri.NextCommand.Execute(null); await Settle(); }
+                        await Shot(dir, $"{++n:D2}-Import-real-export-preview");
+                        if (ri.Preview is null || !ri.Preview.CanCommit) _failures.Add($"Real NR2003 export: no committable preview at step {ri.Step + 1}. {ri.Status} {string.Join(" ", ri.Preview?.Errors ?? [])}");
+                        else
+                        {
+                            ri.CommitCommand.Execute(null);
+                            await Settle();
+                            await Shot(dir, $"{++n:D2}-Import-real-export-done");
+                            var sheet = svc.Seasons.GetResult(created.Id).Races.FirstOrDefault(r => r.RaceIndex == 1);
+                            if (!ri.Committed || sheet is null) _failures.Add("Real NR2003 export: the import did not commit. " + ri.Error);
+                            else if (sheet.Scores.Count != 43) _failures.Add($"Real NR2003 export: {sheet.Scores.Count} drivers scored, expected 43.");
+                            else if (sheet.WinnerId is not Guid winnerId || vm.DriverName(winnerId) != "Chase Elliott") _failures.Add("Real NR2003 export: winner is not Chase Elliott.");
+                            else if (sheet.Scores.Single(x => x.FinishPosition == 1).Total != rules.FinishPoints.PointsFor(1) + rules.Bonuses.WinBonus + sheet.Scores.Single(x => x.FinishPosition == 1).LedLapBonus + sheet.Scores.Single(x => x.FinishPosition == 1).MostLapsLedBonus)
+                                _failures.Add("Real NR2003 export: the winner's points do not follow the season's 2026 rules.");
+                            vm.Navigate("Standings");
+                            await Settle();
+                            await Shot(dir, $"{++n:D2}-Standings-after-real-export");
+                        }
+                    }
+                    finally
+                    {
+                        svc.Seasons.DeleteSeason(created.Id);
+                        vm.RefreshSeasonList();
+                        Select(0);
+                    }
+                }
+
                 // Drivers & Numbers: number fonts and the season number check (quick assign for the roster)
                 vm.Navigate("Numbers");
                 var nums = (DriversNumbersViewModel)vm.CurrentPage!;

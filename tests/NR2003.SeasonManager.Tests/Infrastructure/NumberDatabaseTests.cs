@@ -12,8 +12,8 @@ public class NumberDatabaseTests
     public void EmbeddedDatabaseLoadsCompletely()
     {
         var db = Catalog.Numbers;
-        Assert.Equal(5667, db.Rows.Count(r => !r.IsCandidate));
-        Assert.Equal(719, db.Fonts.Count(f => !f.FromArtworkCsv));
+        Assert.Equal(5669, db.Rows.Count(r => !r.IsCandidate)); // 5,667 CSV rows; the two "8/33" rows count once per number
+        Assert.Equal(720, db.Fonts.Count(f => !f.FromArtworkCsv)); // 719 CSV fonts, "8/33" split in two
         Assert.Equal(11, db.Fonts.Count(f => f.HasCutout));
         // the number-artwork CSV: 244 designs, new fonts for cars the fonts CSV lacks, candidates only for empty seasons
         Assert.Equal(244, db.Designs.Count);
@@ -59,6 +59,21 @@ public class NumberDatabaseTests
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
+
+    [Fact]
+    public void SharedEntryNumbersAreSplitNotConcatenated()
+    {
+        // the driver-seasons CSV lists RCR's 2026 Cup cars as "8/33": that is #8 and #33, never car "833"
+        var db = Catalog.Numbers;
+        Assert.Empty(db.Season(SeriesId.Cup, 2026).Where(r => r.CarNumber == "833"));
+        Assert.Contains(db.Season(SeriesId.Cup, 2026), r => r.CarNumber == "8" && r.DriverName == "Kyle Busch");
+        Assert.Contains(db.Season(SeriesId.Cup, 2026), r => r.CarNumber == "33" && r.DriverName == "Austin Hill");
+        var f8 = db.Font(db.Season(SeriesId.Cup, 2026).First(r => r.CarNumber == "8" && r.DriverName == "Kyle Busch").FontId)!;
+        Assert.Equal("8", f8.CarNumber);
+        Assert.Equal(SeasonCheckStatus(Catalog.Check(SeriesId.Cup, 2026, "Kyle Busch", "8")), "Match");
+    }
+
+    private static string SeasonCheckStatus(PairingCheck c) => c.Status.ToString();
 
     [Theory]
     [InlineData("CUP-8-DEI-2006", "2006–2007")]   // Dale Jr.; notes: fits 2006–2007

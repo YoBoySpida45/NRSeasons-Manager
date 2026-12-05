@@ -43,7 +43,7 @@ Full points tables, reset tables, rounds and tie-breakers per preset are in sect
 
 | Topic | What NR2003 gives | What the app does |
 |---|---|---|
-| Finishing order, car number, driver, laps, status | In the HTML export | Parsed; a parse-confidence score and any skipped rows are shown before committing. |
+| Finishing order, start, car number, driver, laps, laps led, status | In the HTML export | Parsed; a parse-confidence score and any skipped rows are shown before committing. NR2003's own "EXPORTED STANDINGS" page has one table per session under "Session: ..." headings (each titled "OFFICIAL STANDINGS"); the table under "Session: Race" is used, and practice, qualifying and happy hour are recognised and skipped. Short headers F/S mean finish/start; a "*" after laps led (e.g. `7*`) marks the most laps led. The export's own POINTS column is NR2003's scoring and is not used. |
 | Laps led | Usually in the export (some layouts omit it) | Used for led-a-lap / most-led bonuses. If missing, those bonuses are not awarded except that the race winner necessarily led the final lap; the race is marked provisional. |
 | Stage results (2026 presets) | Not in the export | Entered in the import wizard (or later as a correction). If not entered, no stage points are given and the race is provisional. |
 | Fastest lap (2026 presets) | Not reliably attributable | You designate the driver; never inferred. |

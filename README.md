@@ -35,8 +35,13 @@ To uninstall, delete the folder. Your seasons are stored separately (see *Where 
 1. **New season** (rail button): choose series and year → a scoring preset (locked historical formats,
    or a custom copy) → the schedule (generated, imported from CSV, or typed) → the roster (load the
    historical drivers and numbers for that year, or add your own) → your NR2003 results folder → review and create.
-2. Race in NR2003. When it writes the race's HTML export, the app (if the folder watcher is on) offers it
-   straight away; otherwise use **Import Results** and browse to the `.htm/.html` file.
+2. Race in NR2003, then export the results from NR2003's results/standings screen. NR2003 saves one HTML page
+   (titled "NASCAR Racing 2003 Season EXPORTED STANDINGS", usually in `NR2003\exports_imports\`) holding every
+   session of the weekend: practice, qualifying, happy hour, the race and penalties. The app reads only the
+   **Session: Race** table (F, S, #, DRIVER, INTERVAL, LAPS, LED, POINTS, STATUS) and scores it with the
+   season's own rules: NR2003's POINTS column is ignored. If the folder watcher is on, the app offers the file
+   straight away; otherwise use **Import Results** and browse to the `.htm/.html` file. A real export of this
+   kind ships as the sample `REAL_nr2003_export_cup_2026_daytona.html` in the Import wizard.
 3. The **Import** wizard shows: the race it will fill, the file and its SHA-256, parse confidence, driver
    matching (exact, alias, catalog number, or *needs review*), a **number check** of every name + number
    against that season's number database with a **Quick assign** menu (see below), anything the export
@@ -62,9 +67,12 @@ smallest supported window (1084×660 client area). For example:
 [Import preview](docs/screenshots/1366x768/34-Import-preview.png),
 [Import quick assign](docs/screenshots/1366x768/35-Import-quick-assign.png),
 [after "Apply suggested pairings"](docs/screenshots/1366x768/36-Import-quick-assign-applied.png),
-[Number fonts](docs/screenshots/1366x768/37-Numbers-fonts.png),
-[Truck 2018 number art](docs/screenshots/1366x768/38-Numbers-truck-2018.png),
-[Season number check](docs/screenshots/1366x768/39-Numbers-season-check.png).
+[a real NR2003 export, previewed](docs/screenshots/1366x768/37-Import-real-export-preview.png),
+[committed](docs/screenshots/1366x768/38-Import-real-export-done.png),
+[standings after it](docs/screenshots/1366x768/39-Standings-after-real-export.png),
+[Number fonts](docs/screenshots/1366x768/40-Numbers-fonts.png),
+[Truck 2018 number art](docs/screenshots/1366x768/41-Numbers-truck-2018.png),
+[Season number check](docs/screenshots/1366x768/42-Numbers-season-check.png).
 
 | Screen | What it does |
 |---|---|
@@ -101,8 +109,8 @@ database does not list (shown as *Race data only*). See [docs/NUMBER_DATABASE_RE
 
 **Real number art for every car.** The exe carries 1,496 transparent number images: 614 Cup season images from
 The Asphalt Archives (one per car per season, 2006–2026), 873 NR2003 number sets from Big Evil Racing (Cup,
-O'Reilly and Truck) and the 9 direct images in the artwork CSV. 2,144 of the 2,145 car-seasons in the database
-show real art (the exception is a car listed as "8/33"). Art belongs to the car, so every driver of it shares it:
+O'Reilly and Truck) and the 9 direct images in the artwork CSV. All 2,145 car-seasons in the database
+show real art (a shared entry such as RCR's 2026 "8/33" counts as #8 and #33). Art belongs to the car, so every driver of it shares it:
 
 1. your PNG for that driver/number/season, then
 2. your PNG for the font (`%LOCALAPPDATA%\NR2003SeasonManager\UserNumberArt\Fonts\<FONT_ID>.png`, or

@@ -321,6 +321,19 @@ public sealed class NumberDatabase
     }
 
     /// <summary>
+    /// A shared entry such as "8/33" (two RCR cars whose drivers swap) is one row per real number, each with its own
+    /// font id, so "8/33" never collapses into car "833". A plain number passes through unchanged.
+    /// </summary>
+    internal static IEnumerable<(string Number, string FontId)> SplitShared(string rawNumber, string rawFontId)
+    {
+        var fontId = rawFontId.Trim();
+        var parts = rawNumber.Split(['/', '&'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(DriverNames.CarNumber).Where(n => n.Length > 0).Distinct().ToList();
+        if (parts.Count <= 1) { yield return (DriverNames.CarNumber(rawNumber), fontId); yield break; }
+        foreach (var n in parts) yield return (n, $"{fontId}:{n}");
+    }
+
+    /// <summary>
     /// Reads the CSVs. Driver keys are produced by <paramref name="keyFor"/> so they agree with the catalog.
     /// <paramref name="artwork"/> (number-artwork CSV) adds designs, fonts for cars the fonts CSV lacks and candidate
     /// drivers for seasons where the driver-seasons CSV has no row for that number; <paramref name="artManifest"/>
@@ -330,12 +343,13 @@ public sealed class NumberDatabase
     {
         var fontList = new List<NumberFont>();
         foreach (var f in ReadRows(fonts))
+        foreach (var (number, fontId) in SplitShared(f["number"], f["font_id"]))
         {
             fontList.Add(new NumberFont
             {
                 Series = ParseSeries(f["series"]),
-                CarNumber = DriverNames.CarNumber(f["number"]),
-                FontId = f["font_id"].Trim(),
+                CarNumber = number,
+                FontId = fontId,
                 Label = f["font_label"],
                 TeamGroup = f["team_group"],
                 TeamNames = SplitList(f["team_names_used"]),
@@ -357,12 +371,13 @@ public sealed class NumberDatabase
         {
             var name = r["driver"].Trim();
             if (name.Length == 0) continue;
+            foreach (var (number, fontId) in SplitShared(r["number"], r["font_id"]))
             rows.Add(new DriverSeasonNumber
             {
                 Series = ParseSeries(r["series"]),
                 Year = Int(r["year"]) ?? throw new FormatException($"Bad year '{r["year"]}'"),
-                CarNumber = DriverNames.CarNumber(r["number"]),
-                FontId = r["font_id"].Trim(),
+                CarNumber = number,
+                FontId = fontId,
                 DriverName = name,
                 DriverKey = keyFor(name),
                 IsMain = r["role"].Trim().Equals("main", StringComparison.OrdinalIgnoreCase),

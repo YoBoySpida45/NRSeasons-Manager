@@ -85,8 +85,8 @@ public static class Nr2003ResultsParser
     private static readonly (ResultColumn Column, string[] Names)[] Synonyms =
     [
         (ResultColumn.LapsLed, ["laps led", "lapsled", "led", "ll", "laps lead", "lead laps", "led laps", "voltas lideradas", "tours menes"]),
-        (ResultColumn.Position, ["pos", "fin", "finish", "fin pos", "finpos", "position", "place", "p", "pl", "rank", "finish pos", "pos.", "platz", "posicion", "position finale"]),
-        (ResultColumn.Start, ["st", "start", "grid", "qual", "started", "start pos", "sp", "st pos", "qualified", "starting position"]),
+        (ResultColumn.Position, ["f", "pos", "fin", "finish", "fin pos", "finpos", "position", "place", "p", "pl", "rank", "finish pos", "pos.", "platz", "posicion", "position finale"]),
+        (ResultColumn.Start, ["s", "st", "start", "grid", "qual", "started", "start pos", "sp", "st pos", "qualified", "starting position"]),
         (ResultColumn.Car, ["car", "#", "no", "num", "number", "car #", "car no", "car number", "cr", "car#", "nr", "numero"]),
         (ResultColumn.Driver, ["driver", "name", "driver name", "drivers", "pilot", "fahrer", "piloto", "pilote"]),
         (ResultColumn.Laps, ["laps", "lap", "laps completed", "completed", "lps", "laps run", "runde", "vueltas", "tours"]),
@@ -351,7 +351,13 @@ public static class Nr2003ResultsParser
             {
                 if (prev.LocalName == "table") { hops = 6; break; }
                 var text = Clean(prev.TextContent);
-                if (text.Length > 0) { parts.Add(text.Length > 120 ? text[^120..] : text); hops++; if (Regex.IsMatch(prev.LocalName, "^h[1-6]$")) { hops = 6; break; } }
+                if (text.Length > 0)
+                {
+                    parts.Add(text.Length > 120 ? text[^120..] : text);
+                    hops++;
+                    // NR2003's own export puts "OFFICIAL STANDINGS" under "Session: Race": keep going to the session heading
+                    if (Regex.IsMatch(prev.LocalName, "^h[1-6]$") && !Regex.IsMatch(text, @"^(un)?official (standings|results)$", RegexOptions.IgnoreCase)) { hops = 6; break; }
+                }
                 prev = prev.PreviousElementSibling;
             }
             node = node.ParentElement;
@@ -366,6 +372,14 @@ public static class Nr2003ResultsParser
         // Only the nearest heading counts most: the first part is closest to the table.
         var first = c.Split('|').FirstOrDefault()?.Trim() ?? "";
         bool Has(string s, string p) => Regex.IsMatch(s, p);
+        // NR2003's own "EXPORTED STANDINGS" page: every table follows a "Session: Practice / Qualifying / Happy Hour / Race" heading
+        var session = c.Split('|').Select(x => x.Trim()).FirstOrDefault(x => x.StartsWith("session:", StringComparison.Ordinal));
+        if (session is not null)
+        {
+            if (Has(session, @"session:\s*race\b")) return (SessionKind.Race, 10);
+            if (Has(session, @"qualif")) return (SessionKind.Qualifying, -12);
+            if (Has(session, @"practice|happy hour|warm ?up")) return (SessionKind.Practice, -12);
+        }
         if (Has(first, @"qualif|qualy|time trial")) return (SessionKind.Qualifying, -12);
         if (Has(first, @"practice|happy hour|warm ?up|final practice")) return (SessionKind.Practice, -12);
         if (Has(first, @"standings|championship points|point standings|points standings")) return (SessionKind.Standings, -10);
